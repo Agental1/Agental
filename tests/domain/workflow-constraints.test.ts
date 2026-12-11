@@ -486,6 +486,7 @@ describe("toProfileFacts", () => {
       profileId: "p1",
       isAdult: true,
       city: "New York",
+      homeCountry: null,
       mobilityCountries: ["US", "CA"],
       specialties: [{ kind: "figuration", level: "CONFIRMED", tags: ["horse riding"] }],
       languages: ["English", "French"],

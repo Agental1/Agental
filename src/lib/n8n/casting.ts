@@ -69,7 +69,8 @@ export function castingProfile(f: ProfileFacts): CastingProfile {
   const countries = f.mobilityCountries.map((c) => c.toUpperCase());
   return {
     id: f.profileId,
-    country: countries.includes("US") ? "US" : (countries[0] ?? null),
+    // Round 13: a performer who lives in the US and listed no work countries is a US search, not a missing country.
+    country: countries.includes("US") || f.homeCountry === "US" ? "US" : (countries[0] ?? f.homeCountry ?? null),
     confirmed18Plus: f.isAdult,
     city: f.city,
     travelCities: [],
@@ -521,6 +522,7 @@ async function completeOne(
               endsOn: dayOrNull(role.endsOn),
               paid: role.pay?.paid ?? (role.pay?.rateUsd ? true : null),
               rateCents: role.pay?.rateUsd != null ? Math.round(role.pay.rateUsd * 100) : null,
+              payText: role.pay?.text ?? null,
               unionStatus: role.union ?? null,
               deadline: dayOrNull(role.deadline),
               deadlineText: role.deadline ?? null,

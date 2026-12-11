@@ -105,6 +105,7 @@ export default async function CandidaturesPage({
           endsOn: true,
           paid: true,
           rateCents: true,
+          payText: true,
           unionStatus: true,
           submission: true,
         },
@@ -120,7 +121,9 @@ export default async function CandidaturesPage({
       return null;
     }
   };
-  const found: FoundRole[] = drafts.map((d) => {
+  // Best match first (stable: the newest stay first among equal scores); the rows of one search are saved a few ms apart.
+  const byScore = [...drafts].sort((a, b) => (b.matchScore ?? -1) - (a.matchScore ?? -1));
+  const found: FoundRole[] = byScore.map((d) => {
     const b = d.brief;
     const sub = readSubmission(b.submission);
     const dates =
@@ -135,9 +138,11 @@ export default async function CandidaturesPage({
         ? t("space.candidatures.decide.unpaid")
         : b.rateCents
           ? [usd(b.rateCents), b.unionStatus].filter(Boolean).join(" · ")
-          : b.paid
-            ? t("space.candidatures.decide.paid")
-            : null;
+          : b.payText
+            ? b.payText
+            : b.paid
+              ? t("space.candidatures.decide.paid")
+              : null;
     const source = b.sourceRef && hostOf(b.sourceRef) ? b.sourceRef : null;
     return {
       id: d.id,

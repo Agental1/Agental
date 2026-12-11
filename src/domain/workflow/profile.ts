@@ -32,6 +32,8 @@ export interface ProfileFacts {
   city: string | null;
   /** Countries the performer says they work in, as stored (ISO codes). */
   mobilityCountries: string[];
+  /** Round 13: where the performer lives (ISO code), used when they listed no work countries. */
+  homeCountry?: string | null;
   specialties: Array<{ kind: string; level: string; tags: string[] }>;
   /** Languages the performer declared. */
   languages: string[];
@@ -62,6 +64,8 @@ export interface ProfileRecord {
   physical: string;
   preferences: string;
   mobilityCountries: string;
+  /** Round 13: the country of the place the performer picked (ISO code), when known. */
+  countryCode?: string | null;
   minRateCents: number | null;
   specialties: Array<{ kind: string; level: string; tags: string }>;
   availability: Array<{ from: Date; to: Date; type: string; zones: string }>;
@@ -143,6 +147,7 @@ export function toProfileFacts(record: ProfileRecord, now: Date): ProfileFacts {
     mobilityCountries: readList(record.mobilityCountries, 60, 40).map((code) =>
       code.toUpperCase()
     ),
+    homeCountry: /^[A-Za-z]{2}$/.test(record.countryCode ?? "") ? (record.countryCode as string).toUpperCase() : null,
     specialties: record.specialties.slice(0, 20).map((specialty) => ({
       kind: truncate(cleanLine(specialty.kind), 40),
       level: truncate(cleanLine(specialty.level), 20),
