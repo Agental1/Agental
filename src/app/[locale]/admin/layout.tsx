@@ -23,6 +23,8 @@ const NAV = [
   { href: "/admin/emails", key: "emails", icon: "messages" },
   { href: "/admin/messages", key: "messages", icon: "messages" },
   { href: "/admin/reponses", key: "replies", icon: "messages" },
+  // Round 13, group 2: the answer router (levels, questions to script, staff scripts).
+  { href: "/admin/scripts", key: "answers", icon: "messages" },
   { href: "/admin/limelight", key: "limelight", icon: "website" },
   { href: "/admin/projets", key: "projects", icon: "console" },
   { href: "/admin/annonces", key: "announcements", icon: "messages" },

@@ -175,7 +175,8 @@
     "genderRequired": "Escolha seu gênero.",
     "onboardingIncomplete": "Ainda falta uma etapa. Conclua e depois continue.",
     "emailSame": "Este já é o seu endereço de e-mail.",
-    "privacyRequired": "Marque a caixa para aceitar a Política de Privacidade."
+    "privacyRequired": "Marque a caixa para aceitar a Política de Privacidade.",
+    "answerNeedsEdit": "Edite a resposta antes de salvar: o rascunho da IA nunca é salvo como está."
   },
   "auth": {
     "name": "Nome",
@@ -277,7 +278,8 @@
       "controls": "Controles",
       "replies": "Respostas para aprovar",
       "ai": "Contas de IA",
-      "cookies": "Cookies"
+      "cookies": "Cookies",
+      "answers": "Respostas"
     },
     "stats": {
       "artists": "Artistas",
@@ -1129,6 +1131,47 @@
       "privacyYes": "Aceita",
       "privacyNo": "Ainda não aceita",
       "privacySummary": "Política de Privacidade: {accepted} de {total} contas aceitaram ({current} na versão atual, {version}). Mostrar quem não aceitou"
+    },
+    "answers": {
+      "title": "Respostas",
+      "subtitle": "Como o agente de IA respondeu nos últimos {days} dias: nível 1 um roteiro, nível 2 a IA, nível 3 uma pessoa. Os roteiros vêm da equipe (abaixo) e de docs/ANSWERS.md ({files} entradas).",
+      "level1": "Nível 1: roteiro",
+      "level2": "Nível 2: IA",
+      "level3": "Nível 3: uma pessoa",
+      "share": "{percent}% das respostas",
+      "topTitle": "Perguntas que precisaram da IA ou de uma pessoa",
+      "topNote": "Agrupadas pelo texto da pergunta. Quem perguntou nunca é mostrado, e e-mails, links e números ficam ocultos.",
+      "none": "Nada por enquanto.",
+      "turnIntoScript": "Transformar em roteiro",
+      "scriptsTitle": "Roteiros da equipe",
+      "scriptsNote": "Os roteiros ativos são testados antes dos de docs/ANSWERS.md. Um roteiro com o mesmo id de uma entrada do arquivo a substitui.",
+      "newScript": "Novo roteiro",
+      "noScripts": "Ainda não há roteiros da equipe.",
+      "edit": "Editar",
+      "turnOff": "Desativar",
+      "turnOn": "Ativar",
+      "active": "Ativo",
+      "inactive": "Desativado",
+      "fieldId": "Id (talent-... ou casting-...)",
+      "fieldAudience": "Público",
+      "audienceTalent": "Talento",
+      "audienceCasting": "Casting",
+      "fieldTriggers": "Gatilhos, um por linha",
+      "fieldAnswer": "Resposta",
+      "answerHint": "Tokens: {tokens}. Números só por tokens, sem travessões.",
+      "fieldLink": "Link (uma chave de página ou um caminho)",
+      "save": "Salvar o roteiro",
+      "editFirst": "Edite a resposta primeiro.",
+      "saved": "Salvo.",
+      "cols": {
+        "question": "Pergunta",
+        "count": "Vezes",
+        "level": "Nível",
+        "lastSeen": "Última vez",
+        "id": "Id",
+        "answer": "Resposta",
+        "status": "Status"
+      }
     }
   },
   "matchReasons": {

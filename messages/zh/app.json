@@ -175,7 +175,8 @@
     "genderRequired": "请选择你的性别。",
     "onboardingIncomplete": "还缺少一个步骤。完成后再继续。",
     "emailSame": "这已经是你的邮箱地址。",
-    "privacyRequired": "请勾选方框以接受隐私政策。"
+    "privacyRequired": "请勾选方框以接受隐私政策。",
+    "answerNeedsEdit": "保存前请先修改答复：AI 草稿不会原样保存。"
   },
   "auth": {
     "name": "姓名",
@@ -277,7 +278,8 @@
       "controls": "控制",
       "replies": "待批准的回复",
       "ai": "AI 账户",
-      "cookies": "Cookie"
+      "cookies": "Cookie",
+      "answers": "答复"
     },
     "stats": {
       "artists": "艺人",
@@ -1129,6 +1131,47 @@
       "privacyYes": "已接受",
       "privacyNo": "尚未接受",
       "privacySummary": "隐私政策：{total} 个账户中有 {accepted} 个已接受（{current} 个为当前版本 {version}）。查看尚未接受的账户"
+    },
+    "answers": {
+      "title": "答复",
+      "subtitle": "过去 {days} 天 AI 助理的答复方式：第 1 级为脚本，第 2 级为 AI，第 3 级为人工。脚本来自团队（见下方）和 docs/ANSWERS.md（{files} 条）。",
+      "level1": "第 1 级：脚本",
+      "level2": "第 2 级：AI",
+      "level3": "第 3 级：人工",
+      "share": "占答复的 {percent}%",
+      "topTitle": "需要 AI 或人工的问题",
+      "topNote": "按问题文本分组。从不显示提问者，邮箱、链接和号码均已遮盖。",
+      "none": "暂无内容。",
+      "turnIntoScript": "转为脚本",
+      "scriptsTitle": "团队脚本",
+      "scriptsNote": "启用的脚本优先于 docs/ANSWERS.md 中的脚本。与文件条目 id 相同的脚本会替换该条目。",
+      "newScript": "新建脚本",
+      "noScripts": "暂无团队脚本。",
+      "edit": "编辑",
+      "turnOff": "停用",
+      "turnOn": "启用",
+      "active": "已启用",
+      "inactive": "已停用",
+      "fieldId": "Id（talent-... 或 casting-...）",
+      "fieldAudience": "对象",
+      "audienceTalent": "演员",
+      "audienceCasting": "选角",
+      "fieldTriggers": "触发语，每行一条",
+      "fieldAnswer": "答复",
+      "answerHint": "变量：{tokens}。数字只能用变量，不用长破折号。",
+      "fieldLink": "链接（页面键或路径）",
+      "save": "保存脚本",
+      "editFirst": "请先修改答复。",
+      "saved": "已保存。",
+      "cols": {
+        "question": "问题",
+        "count": "次数",
+        "level": "级别",
+        "lastSeen": "最近一次",
+        "id": "Id",
+        "answer": "答复",
+        "status": "状态"
+      }
     }
   },
   "matchReasons": {

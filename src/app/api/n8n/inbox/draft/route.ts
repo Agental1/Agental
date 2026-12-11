@@ -1,3 +1,4 @@
+import { readCappedJson } from "@/lib/n8n/body";
 import { n8nAuth } from "@/lib/n8n/casting";
 import { InboxDraftInput, recordDraft } from "@/lib/reply-drafts";
 
@@ -18,7 +19,9 @@ export async function POST(req: Request) {
   if (auth === "denied") return Response.json({ error: "unauthorized" }, { status: 401, headers });
   // Round 9: the pause switch. The email stays in Gmail for the team.
   if (await isPaused()) return Response.json({ error: "paused" }, { status: 503, headers });
-  const body = InboxDraftInput.safeParse(await req.json().catch(() => null));
+  const raw = await readCappedJson(req);
+  if (raw.tooLarge) return Response.json({ error: "too_large" }, { status: 413, headers });
+  const body = InboxDraftInput.safeParse(raw.value);
   if (!body.success) return Response.json({ error: "invalid_request" }, { status: 400, headers });
   try {
     const res = await recordDraft(body.data);

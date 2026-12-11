@@ -40,6 +40,27 @@ and per topic the profile completeness and gaps, or the applications and their s
 email, phone, legal name, birth date, city, content boundaries, media links, anything about another
 account (`FORBIDDEN_CONTEXT_KEYS`, tested).
 
+### What is removed from the text a person types (round 13)
+
+`src/lib/assistant/scrub.ts` runs on the question and the recent conversation just before the call
+(Anthropic, and the question to the n8n support path): emails, phone numbers (7 digits or more),
+links and handles, full dates (and any date after a word about birth), and the performer's legal and
+account names, become `[email]`, `[number]`, `[link]`, `[date]`, `[name]`. The stage first name
+stays. CONTEXT is the server's own and is not scrubbed, so role and application dates survive.
+`translateApproved` refuses a script that holds personal data (the English script goes out;
+contact@agental.co and agental.co links are allowed). Limits: a name the server does not know (a
+friend's, a misspelling), a street address or a month and year alone are not recognized.
+
+The recent conversation is sent as JSON with a role per message. A message answered by the fixed
+line or at level 3, and its answer, never comes back (`src/lib/assistant/history.ts`).
+
+The names a performer typed never enter a prompt as staff text: scripts go to the model with
+`{name}` and `{agentName}` unfilled (filled after the call), and the agent's name in the system
+prompt keeps letters, spaces, hyphens and apostrophes only, 40 at most.
+
+By email (n8n Direct Replies), the node "Mask Personal Details" does the same before OpenAI and
+cuts a recognizable signature. The n8n inbox and answers routes refuse a body above 64 KB (413).
+
 ## Rules it follows (system prompt, `systemPrompt()` in model.ts)
 
 Does: answers about the performer's profile, searches, roles found, applications and plan; points
@@ -101,3 +122,58 @@ rolling 24 hours: 30 calls and 40,000 tokens (`ONBOARDING_CHAT_DAILY_CALLS`,
 `ONBOARDING_CHAT_DAILY_TOKENS`). Its cost counts toward `ASSISTANT_MONTHLY_BUDGET_USD` together
 with `assistant.reply`. Pause on, no key, cap or budget reached: the scripted flow (no model).
 Switch: Admin > Controls > "Onboarding as a conversation" (`AppSetting` `onboarding.chat`).
+
+## Answer router (round 13, group 2)
+
+Scripted first, the AI when it is harder, a person when it matters. Code:
+`src/lib/answers/router.ts` (pure), `src/lib/assistant/index.ts` (`answerMessage` runs it),
+`src/lib/answers/scripts.ts` (staff scripts), library `docs/ANSWERS.md` built into
+`src/domain/answers.generated.ts` by `pnpm exec tsx tools/answers/build.mts`.
+
+| Level | What answers | Stored `Message.answerReason` |
+|---|---|---|
+| 1 | A script, word for word: staff scripts (`AnswerScript`, Admin > Answers) then `docs/ANSWERS.md`; or the fixed line for instruction-like text (`builtin-instructions`) | `staff-script`, `file-script`, `instruction-like`, `script-untranslated` |
+| 2 | Haiku through `askModel` (same caps, whitelist and rules), with the closest script as approved reference; or a translation of a confident script (`translateApproved`, the question is not sent). Model off, capped or failed: the rules answer | `model:<why>`, `translated-script`, `rules:<why>` |
+| 3 | The existing handoff (`Thread.waitingForTeamSince`, "Waiting for the Agental team", team alert) | `asks-human`, `contract`, `money`, `legal`, `complaint`, `safety`, `model-handoff`, `rules:...` when the rules hand off |
+
+Order: (a) level 3 detectors (asks for a human, contracts, money owed, refunds, chargebacks,
+legal, complaints, safety), before anything else, so an injection asking for a refund still
+reaches a person; (b) instruction-like text ("ignore previous instructions", "reveal your
+prompt", in English, French, Spanish, Portuguese and Italian) gets one fixed scripted line and
+never reaches the model. "Act as", "you are now" and "system:" count for talent only, and only as an
+order to the agent: casting mail says "must act as a lawyer" every day;
+(c) scripts; (d) level 2; (e) fallbacks.
+
+Matching: question and triggers are lowercased, accents and punctuation removed, English and
+French stopwords dropped, plurals folded. The score is a weighted cosine (0 to 1) of the
+question's words against each trigger, rare words weighing more (IDF over the scripts of that
+audience). A script answers alone when its score is at least `MATCH_THRESHOLD` (0.62) and beats
+the next script by `MATCH_MARGIN` (0.12); between `REFERENCE_FLOOR` (0.35) and that, the script
+is only reference text for the model. Set high on purpose: level 2 is better than a wrong script.
+A staff script with the id of a file script replaces it; on a tie, staff wins. Matching
+`talent-talk-to-human` hands off (level 3) with its approved text.
+
+Tokens (`{searchesLeft}`, `{planName}` ...) come from the whitelisted context only; a token that
+cannot be filled sends the question to level 2. A non-English locale uses `answer.fr` (etc.) when
+the entry has it, otherwise Haiku translates the approved text; with no model, the English
+script goes out (level 1, `script-untranslated`).
+
+The n8n support path for Test accounts (staging flag) is unchanged and runs first; its replies
+are stored as level 2, or 3 when it hands off (`n8n-support`).
+
+Email workflows: `POST /api/n8n/answers/match` (bearer `N8N_SHARED_SECRET`, 503 when paused),
+body `{text, audience: "talent"|"casting", locale}`, answer `{level, scriptId, text, link, tone,
+translate, reason}`. No person's data: scripts with personal tokens are ineligible there. Level 1:
+use the scripted text (staff approval of the reply as usual); level 2: draft with a model, `text`
+is the approved reference when there is one; level 3: a person writes the reply. Tone: formal for
+casting, warm for talent.
+
+Admin > Answers (`/admin/scripts`): replies per level over 30 days, the questions most often at
+level 2 or 3 (grouped by normalized text; who asked is never shown, emails, links and numbers are
+masked), and "Turn into a script": an editor prefilled with the question as trigger and the AI
+answer as draft, saved only once the answer is edited (checked on the server), audited
+(`admin.answerScript.*`).
+
+Tests: `tests/lib/answers-router.test.ts`, `tests/lib/answers-router-30.test.ts` (30 sample
+questions; rows marked `waitsFor` are `it.todo` until their script exists),
+`tests/api/answers-router-wiring.test.ts`, and the round 13 cases in `tests/lib/assistant-r9.test.ts`.

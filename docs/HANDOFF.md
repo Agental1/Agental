@@ -11,19 +11,28 @@ Brief: `Agental_Cowork_Round13_Prompt.md` (Desktop). Plan and the real state of 
 1. The Vercel CLI on the Mac is signed in to another account (since 2026-12-10 16:01). He runs `.tools/bin/vercel login` (parent folder) and picks the contact@agental.co account.
 2. Then he runs `.tools/bin/agental-link-secrets.sh`: it creates `N8N_SHARED_SECRET` in Vercel (Preview and Production), the n8n credentials "Agental app (staging)" and "Agental app (production)" (Custom Auth; staging also carries a Vercel protection bypass), and "Agental research webhook (tests)" whose secret is kept in `~/.config/agental/research-webhook.env` for test searches. It displays nothing.
 
-**Groups (state at 17:05)**
-- Group 1, app side: done on branch `r13-g1`, pull request #98 (open, not merged: merge only when a deploy is possible). Full suite, typecheck, lint and i18n check pass. A local end to end run passed (green button, simulated n8n claim and completion, roles shown, accept, decline, cost ceiling, pause). What it holds: "Run searches" with three positions (off, listed accounts only, on); late completions kept; score, reasons, deadline, pay wording and briefing stored and shown, best match first; one "roles found" notice per search; failed and canceled searches shown in plain words; US home country in the claim profile; over-long fields cut; a test guard that refuses a non-local database; deals posts and Limelight agent message and email link, off until `N8N_DEALS_WEBHOOK_BASE`, `N8N_DEALS_TOKEN`, `LIMELIGHT_AGENT_MESSAGES=1`, `LIMELIGHT_EMAIL_LINK=1` are set. Additive migrations `20270110000000_round13_search_pipeline` (also replaces the draft notification trigger so search drafts notify once per search) and `20270110000001_round13_pay_text`. Not done: Preview test, real n8n run, deploy.
-- Group 1, n8n side: "Agental Beta V2" exists in n8n (id `3DiWK7VGI1Ck7exB`, 52 nodes, inactive, casting only, one search at a time, ceiling guard, briefings and drafts, reviewed by Opus: 7 bugs fixed). Source: `n8n/r13/` in the parent folder (`build.mjs`, `check.mjs`, `upload.mjs staging|production`, `NOTES.md`). No app credential until blocker 2 is lifted; then run `node upload.mjs staging` again.
-- Group 2: router built on branch `r13-g2` (worktree `../Agental-r13-g2`, includes `r13-g1`), migration `20270112000000_round13_answer_router`. `docs/ANSWERS.md` has 22 scripts (English and French). 30 questions: 22 answered by a script, 1 by the AI, 7 handed to a person, none failing. Admin > Answers (`/admin/scripts`) never opened in a browser yet. Five library tests were being fixed at the switch (one real content fix: a "partner agency" sentence in the present tense). The email workflow with the router is built in `n8n/r13/direct-replies-r13.json` (`upload-replies.mjs`, not uploaded).
-- Group 3: an Opus review of the whole chain was running at the switch. Nothing turned on.
-- Group 4: not started.
+**Groups**
+- Group 1 (search pipeline): pull request #98, branch `r13-g1`. Built, reviewed by Opus, review fixes in. Adds a daily spending limit (`SEARCH_DAILY_BUDGET_USD`, default $5), a 2 hour limit on late completions, and contact details stripped from briefings. Migrations `20270110000000` and `20270110000001`. Local end to end run passed before the review fixes; not run since except by the tests.
+- Group 2 (answers): pull request #99, branch `r13-g2`, stacked on #98. Migration `20270112000000`. 22 scripts; 30 sample questions gave 22 script, 1 AI, 7 person. Messages and Admin > Answers checked in a local browser, AI off. Full suite on both groups: 2,821 pass, 1 skipped.
+- Group 3: the Opus review is done; nothing is turned on. Group 4: launch steps drafted in `docs/GO_LIVE.md`.
 
-**Exact next steps**
-1. Read the two running agents' reports (library test fixes on `r13-g2`; Opus review). Apply the review's critical and high fixes. Run the full suite once on `r13-g2`, push it, open its pull request on top of #98.
-2. Open Admin > Answers locally with `tester-talent` or `builder-sonnet` (dev server on the local database), and send three messages as a performer to see levels 1, 2 and 3 stored.
-3. When the blockers are lifted: preview deploy of `r13-g1`, `vercel alias set` to `agental-staging-agentalco.vercel.app`, `node upload.mjs staging`, activate "Agental Beta V2", three fictional performers through the research webhook (secret in `~/.config/agental/research-webhook.env`), Preview test with `tester-talent`, then merge #98 and `vercel deploy --prod` (Version 80, tag `round-13-group-1`). Then group 2 the same way (Version 81), then group 3 on production.
+**n8n, nothing active**
+- "Agental Beta V2" (`3DiWK7VGI1Ck7exB`): uploaded, no app credential yet. At most 4 searches a run.
+- "Agental Beta V2 - Direct Replies" (`p2Woctc1Xl0jL7fp`): unchanged in n8n. The new version (router first, personal details masked, drafts only) is `n8n/r13/direct-replies-r13.json`, sent by `node upload-replies.mjs staging|production`. That folder is on the Mac only, outside git.
 
-**In n8n right now**: nothing active. "Agental Beta V2 - Direct Replies" is unchanged (backup `n8n/backups/beta-v2-direct-replies-2026-12-10.json`); the email-only version waits in `n8n/r13/direct-replies-email-only.json`, not uploaded.
+**Exact next steps, once both blockers are lifted**
+1. Find out which database Vercel Preview uses: these notes contradict each other (the "Preview uses agental-dev" and "Production and preview both read" lines below). If it is production, do not activate n8n against staging. If it is dev, it needs the round 13 migrations by hand, since previews run none.
+2. Preview deploy of `r13-g1`, alias `agental-staging-agentalco.vercel.app`, `node upload.mjs staging`, three fictional performers through the research webhook, then `tester-talent`.
+3. Merge #98, deploy (Version 80, tag `round-13-group-1`). Retarget #99 to `frontend-redesign`, merge, deploy (Version 81).
+4. Group 3 on production: `upload.mjs production`, Run searches on "listed accounts only" with the Test accounts and the founder's account, one real search each, inbox test, pause test.
+
+**Round 14 carryover, so far**
+- The onboarding chat calls Anthropic without the masking used in Messages: keep its switch off until added.
+- Email drafts lose shoot dates (masked); staff check dates before approving.
+- A French question gets an English script when the account is in English. The handoff text opens with a stray "Hi." when no name is known. Admin > Answers scrolls sideways on a phone.
+- Limelight form: anyone can trigger our fixed message to a performer by typing their address. Keep `LIMELIGHT_AGENT_MESSAGES` off.
+- Role title, project and description are not stripped of links. Date-only values show a day early on a server west of UTC.
+- The SQL that restores the old notification trigger after a rollback (`docs/RELEASES.md`) is untested.
 
 **Open questions for Jérôme**
 - Per-search ceiling: worst case is about $0.07 a search, typical about $0.01. Proposal: lower the ceiling from $0.50 to $0.15 (`SEARCH_COST_CEILING_USD`). The code still says $0.50.

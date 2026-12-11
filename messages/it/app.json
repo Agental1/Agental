@@ -175,7 +175,8 @@
     "genderRequired": "Scegli il tuo genere.",
     "onboardingIncomplete": "Manca ancora un passaggio. Completalo, poi continua.",
     "emailSame": "Questo è già il tuo indirizzo email.",
-    "privacyRequired": "Spunta la casella per accettare l'Informativa sulla privacy."
+    "privacyRequired": "Spunta la casella per accettare l'Informativa sulla privacy.",
+    "answerNeedsEdit": "Modifica la risposta prima di salvare: la bozza dell’IA non viene mai salvata così com’è."
   },
   "auth": {
     "name": "Nome",
@@ -277,7 +278,8 @@
       "controls": "Controlli",
       "replies": "Risposte da approvare",
       "ai": "Account IA",
-      "cookies": "Cookie"
+      "cookies": "Cookie",
+      "answers": "Risposte"
     },
     "stats": {
       "artists": "Artisti",
@@ -1129,6 +1131,47 @@
       "privacyYes": "Accettata",
       "privacyNo": "Non ancora accettata",
       "privacySummary": "Informativa sulla privacy: {accepted} account su {total} l'hanno accettata ({current} nella versione attuale, {version}). Mostra chi non l'ha fatto"
+    },
+    "answers": {
+      "title": "Risposte",
+      "subtitle": "Come ha risposto l’agente IA negli ultimi {days} giorni: livello 1 uno script, livello 2 l’IA, livello 3 una persona. Gli script vengono dal team (sotto) e da docs/ANSWERS.md ({files} voci).",
+      "level1": "Livello 1: script",
+      "level2": "Livello 2: IA",
+      "level3": "Livello 3: una persona",
+      "share": "{percent}% delle risposte",
+      "topTitle": "Domande che hanno richiesto l’IA o una persona",
+      "topNote": "Raggruppate per testo della domanda. Chi l’ha posta non viene mai mostrato, e email, link e numeri sono mascherati.",
+      "none": "Ancora niente.",
+      "turnIntoScript": "Trasforma in script",
+      "scriptsTitle": "Script del team",
+      "scriptsNote": "Gli script attivi vengono provati prima di quelli di docs/ANSWERS.md. Uno script con lo stesso id di una voce del file la sostituisce.",
+      "newScript": "Nuovo script",
+      "noScripts": "Ancora nessuno script del team.",
+      "edit": "Modifica",
+      "turnOff": "Disattiva",
+      "turnOn": "Attiva",
+      "active": "Attivo",
+      "inactive": "Disattivato",
+      "fieldId": "Id (talent-... o casting-...)",
+      "fieldAudience": "Pubblico",
+      "audienceTalent": "Talent",
+      "audienceCasting": "Casting",
+      "fieldTriggers": "Inneschi, uno per riga",
+      "fieldAnswer": "Risposta",
+      "answerHint": "Token: {tokens}. Cifre solo tramite token, niente lineette.",
+      "fieldLink": "Link (una chiave di pagina o un percorso)",
+      "save": "Salva lo script",
+      "editFirst": "Modifica prima la risposta.",
+      "saved": "Salvato.",
+      "cols": {
+        "question": "Domanda",
+        "count": "Volte",
+        "level": "Livello",
+        "lastSeen": "Ultima volta",
+        "id": "Id",
+        "answer": "Risposta",
+        "status": "Stato"
+      }
     }
   },
   "matchReasons": {

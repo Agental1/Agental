@@ -1,3 +1,4 @@
+import { readCappedJson } from "@/lib/n8n/body";
 import { n8nAuth } from "@/lib/n8n/casting";
 import { InboxClaimInput, claimInboxReply } from "@/lib/n8n/inbox";
 
@@ -14,7 +15,9 @@ export async function POST(req: Request) {
   // Round 9: the pause switch. The email stays in Gmail for the team to answer by hand
   // (it is not drafted after Resume).
   if (await isPaused()) return Response.json({ error: "paused" }, { status: 503, headers });
-  const body = InboxClaimInput.safeParse(await req.json().catch(() => null));
+  const raw = await readCappedJson(req);
+  if (raw.tooLarge) return Response.json({ error: "too_large" }, { status: 413, headers });
+  const body = InboxClaimInput.safeParse(raw.value);
   if (!body.success) return Response.json({ error: "invalid_request" }, { status: 400, headers });
   try {
     return Response.json(await claimInboxReply(body.data), { headers });

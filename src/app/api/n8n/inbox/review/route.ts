@@ -1,3 +1,4 @@
+import { readCappedJson } from "@/lib/n8n/body";
 import { n8nAuth } from "@/lib/n8n/casting";
 import { InboxReviewInput, queueInboxReview } from "@/lib/n8n/inbox";
 
@@ -9,7 +10,9 @@ export async function POST(req: Request) {
   const headers = { "Cache-Control": "no-store" };
   if (auth === "off") return new Response("Not found", { status: 404 });
   if (auth === "denied") return Response.json({ error: "unauthorized" }, { status: 401, headers });
-  const body = InboxReviewInput.safeParse(await req.json().catch(() => null));
+  const raw = await readCappedJson(req);
+  if (raw.tooLarge) return Response.json({ error: "too_large" }, { status: 413, headers });
+  const body = InboxReviewInput.safeParse(raw.value);
   if (!body.success) return Response.json({ error: "invalid_request" }, { status: 400, headers });
   try {
     return Response.json(await queueInboxReview(body.data), { headers });
