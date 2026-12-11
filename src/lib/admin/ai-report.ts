@@ -54,17 +54,37 @@ export async function alertRepeatedFailures(now = new Date()): Promise<boolean> 
   const failed = await prisma.roleSearchRequest.count({ where: { status: "failed", completedAt: { gte: new Date(now.getTime() - DAY) } } });
   if (failed < 3) return false;
   const day = now.toISOString().slice(0, 10);
-  // Claimed once a day through a unique setting key: two loads or the cron at once alert once.
+  return alertAdminsOnce(`alert.workflow_failures.${day}`, {
+    value: String(failed),
+    title: `The casting workflow failed ${failed} times in 24 hours`,
+    body: "Open Admin > Applications and AI jobs to read the errors. Admin > Controls can pause everything.",
+    payload: { workflow_failures: day, failed },
+  });
+}
+
+/** Round 13: the daily search budget stopped a claim. Alerts the admins once a day (UTC). */
+export async function alertSearchBudgetReached(budgetUsd: number, now = new Date()): Promise<boolean> {
+  const day = now.toISOString().slice(0, 10);
+  return alertAdminsOnce(`alert.search_budget.${day}`, {
+    value: String(budgetUsd),
+    title: `AI searches reached the daily budget ($${budgetUsd.toFixed(2)})`,
+    body: "The searches left wait in the queue until tomorrow (UTC). To run more today, raise SEARCH_DAILY_BUDGET_USD in Vercel and redeploy.",
+    payload: { search_budget: day, budgetUsd },
+  });
+}
+
+/** One alert per key, in every admin's bell and by email. */
+async function alertAdminsOnce(key: string, alert: { value: string; title: string; body: string; payload: object }): Promise<boolean> {
+  const { value, title, body, payload } = alert;
+  // Claimed once through a unique setting key: two loads or the cron at once alert once.
   try {
-    await prisma.appSetting.create({ data: { key: `alert.workflow_failures.${day}`, value: String(failed) } });
+    await prisma.appSetting.create({ data: { key, value } });
   } catch {
     return false;
   }
   const admins = (await prisma.user.findMany({ where: { isAdmin: true, deletedAt: null }, select: { id: true, isAdmin: true, email: true } })).filter((u) => isAdminAccount(u));
-  const title = `The casting workflow failed ${failed} times in 24 hours`;
-  const body = "Open Admin > Applications and AI jobs to read the errors. Admin > Controls can pause everything.";
   await prisma.notification.createMany({
-    data: admins.map((u) => ({ userId: u.id, kind: "ALERT", title, body, link: "/admin/recherches", payload: JSON.stringify({ workflow_failures: day, failed }) })),
+    data: admins.map((u) => ({ userId: u.id, kind: "ALERT", title, body, link: "/admin/recherches", payload: JSON.stringify(payload) })),
   });
   await sendEmail({ to: ALERT_EMAIL, kind: "ai_spend_alert", subject: `[Agental] ${title}`, text: body, html: `<p>${body}</p>` }).catch(() => {});
   return true;

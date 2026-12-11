@@ -75,6 +75,29 @@ Tick every line. If one cannot be ticked, do not switch.
 - [ ] The demo account with the admin role (W14) fixed.
 - [ ] Decide which Test accounts stay Test (a Test account never runs in live mode).
 
+## Round 13: opening searches to every verified performer (founder only)
+
+Draft of 2026-12-10, before any real search has run. It replaces "The switch" below for searches. Figures marked "estimate" get replaced by the measured ones after the Test account searches.
+
+**Before**
+- [ ] The three fictional performers and the two Test account searches gave roles you would trust.
+- [ ] Spending limits set at the providers, auto top-up off: OpenAI $50 a month, Perplexity $20, Anthropic $50 (proposals).
+- [ ] n8n plan checked: "Agental Beta V2" wakes every 10 minutes, about 4,300 executions a month even when no search is due. If the plan allows fewer, set "Every Ten Minutes" to 30 minutes (about 1,440 a month).
+- [ ] In n8n, "Agental Beta V2" points at https://www.agental.co with the credential "Agental app (production)" and is active.
+
+**Open** (two things, because production is in test mode)
+1. Vercel > agental > Settings > Environment Variables: add `WORKFLOW_MODE` = `live`, **Production** only, then redeploy. From then on Test accounts no longer run.
+2. Admin > Controls > **Run searches**: choose On, tick the confirmation box, save.
+
+**First month's budget (estimate)**: about $0.01 for a typical search and $0.07 at worst, so 1,000 searches cost about $13, at most $70. n8n's own subscription is extra.
+
+**First 48 hours, what to watch in the admin**
+- Applications and AI jobs: searches move from queued to done; any Failed shows its reason; cost per search stays near the estimate.
+- AI accounts: spend per provider against the budget.
+- Messages, "Waiting for the Agental team", and Replies to approve: someone answers every day.
+
+**Stop**: Admin > Controls > Run searches > Off stops new searches. **Pause everything** also stops the agent's AI and drafted replies. A search already running finishes and is recorded.
+
 ## The switch (founder only)
 
 1. In Vercel > agental > Settings > Environment Variables, add `WORKFLOW_MODE` = `live` for

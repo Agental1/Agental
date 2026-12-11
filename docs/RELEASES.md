@@ -90,6 +90,23 @@ Google sign-in: the button is live and reaches Google's account screen. The Goog
 
 The live site before round 13 is **Version 79** (tag `before-round-13`, deployment `agental-p7gm99q7h-agentalco.vercel.app`). To undo the whole of round 13, say "go back to the version tagged before-round-13" (`vercel promote agental-p7gm99q7h-agentalco.vercel.app`). n8n before round 13: `n8n/backups/beta-v2-direct-replies-2026-12-10.json` and `n8n/backups/beta-v2-2026-12-10.json` (kept outside this public repository, in the parent folder on the Mac).
 
+**After going back, run this SQL** (Supabase, SQL editor). Migration `20270110000000_round13_search_pipeline` made the database stop writing "New role found" for roles found by a search, because the round 13 code writes that notice itself. Version 79 does not: without this SQL, performers get no notice (bell or digest) for roles found after going back. It restores the function of round 8; no data changes.
+
+```sql
+CREATE OR REPLACE FUNCTION agental_notify_draft_insert() RETURNS TRIGGER LANGUAGE plpgsql AS $$
+DECLARE v_user TEXT; v_role TEXT;
+BEGIN
+  SELECT p."userId" INTO v_user FROM "ArtistProfile" p WHERE p.id = NEW."profileId";
+  SELECT coalesce(b."roleName", b.title) INTO v_role FROM "Brief" b WHERE b.id = NEW."briefId";
+  PERFORM agental_notify(v_user, 'ROLE_FOUND', 'New role found', v_role,
+    '/talents/app/candidatures/' || NEW.id, jsonb_build_object('role', v_role));
+  RETURN NEW;
+END $$;
+REVOKE EXECUTE ON FUNCTION agental_notify_draft_insert() FROM PUBLIC;
+```
+
+When round 13 comes back, run the `CREATE OR REPLACE FUNCTION` and `REVOKE` of that migration again by hand (it is already recorded as applied, so a deploy does not run it); otherwise each role notifies twice. After going back, "Run searches" reads as off whatever round 13 stored: turn it on again in Admin > Controls if searches were running.
+
 ## Before round 12.1
 
 The live site before round 12.1 is **Version 77** (tag `before-round-12-1`, deployment `agental-1w6lk52so-agentalco.vercel.app`). To undo the whole of round 12.1, say "go back to Version 77" (`vercel promote agental-1w6lk52so-agentalco.vercel.app`).

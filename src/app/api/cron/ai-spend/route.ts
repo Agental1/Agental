@@ -5,6 +5,7 @@ import { drainOutbox } from "@/lib/limelight/outbox";
 import { drainConfirmations } from "@/lib/limelight/confirmation";
 import { runAutoEmails } from "@/lib/auto-emails";
 import { purgeOldReplyTexts } from "@/lib/reply-drafts";
+import { scheduleDealsDrain } from "@/lib/n8n/deals";
 import { alertRepeatedFailures } from "@/lib/admin/ai-report";
 
 /**
@@ -45,6 +46,8 @@ export async function GET(req: Request) {
     console.error("[cron] automatic emails failed", e instanceof Error ? e.name : "error");
     return null;
   });
+  // Round 13: the deals webhooks' retries too, after the answer (held while paused).
+  scheduleDealsDrain(25);
   return Response.json(
     { ok: true, autoEmails: auto, alerts: sent.length, purged: purge.purged, purgeFailed: purge.failed, limelightAlerts: limelight?.[0].sent ?? null, confirmations: limelight?.[1].sent ?? null },
     { headers }

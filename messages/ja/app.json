@@ -1261,10 +1261,7 @@
     },
     "limelightAgent": {
       "subject": "Limelight のご依頼",
-      "intro": "Limelight のご依頼を受け付けました（参照番号 {reference}）。メッセージとメールでご連絡します。",
-      "need": "ご依頼内容：{need}",
-      "call": "折り返しのお電話を希望されました。",
-      "portfolio": "共有いただいたポートフォリオ：{url}"
+      "intro": "Limelight のご依頼を受け付けました（参照番号 {reference}）。メッセージとメールでご連絡します。"
     }
   },
   "unsubscribe": {

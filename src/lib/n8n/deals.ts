@@ -21,7 +21,7 @@ import { CLAIM_LEASE_MS, backoffMs, redactError } from "@/lib/limelight/outbox";
  *                            value, never N8N_SHARED_SECRET
  *
  * The click writes an OutboxMessage row (kind deals.*) and returns; a drain
- * after the response, and the daily cron, post it with retries and back-off.
+ * after the response (a click, a casting completion), and the crons, post it with retries and back-off.
  * The pause switch holds the posts (rows wait). Payload: ids, decision,
  * timestamp, idempotency key. Never a name, phone or email.
  */
@@ -210,10 +210,10 @@ export async function drainDealsOutbox(
  * Drain once the response is on its way (best effort: the cron retries). A
  * decline waits out the undo window, so the cron or a later click posts it.
  */
-export function scheduleDealsDrain(): void {
+export function scheduleDealsDrain(limit = 5): void {
   const task = async () => {
     try {
-      await drainDealsOutbox({ limit: 5 });
+      await drainDealsOutbox({ limit });
     } catch (error) {
       console.error("[deals] drain failed:", error instanceof Error ? error.name : "error");
     }

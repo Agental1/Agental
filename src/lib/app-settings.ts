@@ -194,25 +194,46 @@ export async function searchesRunning(
   return (await searchRunSetting(db)).running;
 }
 
-async function writeSearchRun(adminId: string, next: RunSetting, action: string, before: unknown, after: unknown): Promise<void> {
-  const value = JSON.stringify({ mode: next.mode, allowlist: next.allowlist, since: new Date().toISOString() });
-  // The switch and its audit entry together: neither exists without the other.
-  await prisma.$transaction(async (tx) => {
+/**
+ * One change of the setting: read, changed and written in one transaction under
+ * a lock, so saving the list never puts back an older mode (or the reverse).
+ * `change` returns null when there is nothing to do.
+ */
+async function changeSearchRun(
+  adminId: string,
+  change: (now: RunSetting) => { next: RunSetting; action: string; before: unknown; after: unknown } | null
+): Promise<boolean> {
+  return prisma.$transaction(async (tx) => {
+    // A lock on the key, not the row: the row may not exist yet.
+    await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${"app-setting:" + SEARCH_RUN_KEY}))`;
+    const current = await searchRunState(tx);
+    const c = change({ mode: current.mode, allowlist: current.allowlist, since: current.since });
+    if (!c) return false;
+    const value = JSON.stringify(c.next);
+    // The switch and its audit entry together: neither exists without the other.
     await tx.appSetting.upsert({
       where: { key: SEARCH_RUN_KEY },
       create: { key: SEARCH_RUN_KEY, value, updatedById: adminId },
       update: { value, updatedById: adminId },
     });
-    await audit({ actorUserId: adminId, action, resourceType: "AppSetting", resourceId: SEARCH_RUN_KEY, before, after }, tx);
+    await audit({ actorUserId: adminId, action: c.action, resourceType: "AppSetting", resourceId: SEARCH_RUN_KEY, before: c.before, after: c.after }, tx);
+    return true;
   });
 }
 
 export async function setSearchRunMode(adminId: string, mode: RunMode): Promise<void> {
-  const before = await searchRunState();
-  if (before.mode === mode) return;
-  await writeSearchRun(adminId, { ...before, mode }, `admin.searchRun.${mode === "allowlist" ? "listedOnly" : mode}`, { mode: before.mode }, { mode });
+  const changed = await changeSearchRun(adminId, (current) =>
+    current.mode === mode
+      ? null
+      : {
+          next: { ...current, mode, since: new Date().toISOString() },
+          action: `admin.searchRun.${mode === "allowlist" ? "listedOnly" : mode}`,
+          before: { mode: current.mode },
+          after: { mode },
+        }
+  );
   // Performers who reached 100% before queuing opened get their first search now.
-  if (mode === "on" && (await searchAccess()) === "all_verified") await launchWaitingFirstSearches();
+  if (changed && mode === "on" && (await searchAccess()) === "all_verified") await launchWaitingFirstSearches();
 }
 
 /** Before round 13: on or off. Kept for callers that only know the two. */
@@ -220,21 +241,16 @@ export async function setSearchesRunning(adminId: string, running: boolean): Pro
   await setSearchRunMode(adminId, running ? "on" : "off");
 }
 
-/** Add and remove listed accounts (a hashed entry is removed by its own text). Audited without hidden entries. */
+/** Add and remove listed accounts (a hashed entry is removed by its own text); the mode is left as it is. Audited without hidden entries. */
 export async function updateSearchRunAllowlist(adminId: string, change: { add?: string[]; remove?: string[] }): Promise<void> {
-  const before = await searchRunState();
   const remove = new Set((change.remove ?? []).map((e) => e.trim().toLowerCase()));
-  const kept = before.allowlist.filter((e) => !remove.has(e));
-  const next = [...new Set([...kept, ...(change.add ?? []).map(normalizeAllowlistEntry).filter((e): e is string => !!e)])].sort();
-  if (next.join("\n") === [...before.allowlist].sort().join("\n")) return;
-  const hidden = (l: string[]) => l.filter(isHashedEntry).length;
-  await writeSearchRun(
-    adminId,
-    { ...before, allowlist: next },
-    "admin.searchRun.allowlist",
-    { plain: before.allowlist.filter((e) => !isHashedEntry(e)), hidden: hidden(before.allowlist) },
-    { plain: next.filter((e) => !isHashedEntry(e)), hidden: hidden(next) }
-  );
+  const add = (change.add ?? []).map(normalizeAllowlistEntry).filter((e): e is string => !!e);
+  const shown = (l: string[]) => ({ plain: l.filter((e) => !isHashedEntry(e)), hidden: l.filter(isHashedEntry).length });
+  await changeSearchRun(adminId, (current) => {
+    const next = [...new Set([...current.allowlist.filter((e) => !remove.has(e)), ...add])].sort();
+    if (next.join("\n") === [...current.allowlist].sort().join("\n")) return null;
+    return { next: { ...current, allowlist: next }, action: "admin.searchRun.allowlist", before: shown(current.allowlist), after: shown(next) };
+  });
 }
 
 /**

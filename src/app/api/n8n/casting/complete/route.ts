@@ -1,4 +1,5 @@
 import { CompleteInput, completeCastingJobs, n8nAuth } from "@/lib/n8n/casting";
+import { scheduleDealsDrain } from "@/lib/n8n/deals";
 
 export const dynamic = "force-dynamic";
 
@@ -16,7 +17,10 @@ export async function POST(req: Request) {
   const body = CompleteInput.safeParse(await req.json().catch(() => null));
   if (!body.success) return Response.json({ error: "invalid_request" }, { status: 400, headers });
   try {
-    return Response.json(await completeCastingJobs(body.data), { headers });
+    const answer = await completeCastingJobs(body.data);
+    // Round 13: the roles just found leave for the deals webhook after the answer.
+    scheduleDealsDrain();
+    return Response.json(answer, { headers });
   } catch (error) {
     console.error("[n8n] casting complete failed:", error instanceof Error ? error.name : "Error");
     return Response.json({ error: "unavailable" }, { status: 503, headers });

@@ -40,10 +40,13 @@ describe("email link line", () => {
     expect(withLink.text).toContain("Your Limelight page: https://www.agental.co/en/s/mia-test");
     expect(withLink.html).toContain('href="https://www.agental.co/en/s/mia-test"');
   });
-  it("writes the agent message without the email address or phone", () => {
-    const t = agentNoticeText({ reference: "LL-ABCD1234", need: "A reel site", contactPref: "call", portfolioUrl: null }, "fr");
-    expect(t.body).toContain("LL-ABCD1234");
-    expect(t.body).toContain("A reel site");
+  it("writes the agent message with the reference and our own text only, in every language", () => {
+    for (const locale of ["en", "fr", "es", "zh", "it", "pt", "ja", "ko"]) {
+      const form = { reference: "LL-ABCD1234", need: "Pay at https://evil.example", contactPref: "call", portfolioUrl: "https://evil.example" };
+      const t = agentNoticeText(form, locale);
+      expect(t.body).toContain("LL-ABCD1234");
+      expect(t.body).not.toMatch(/evil|https?:|[{}]/);
+    }
   });
 });
 
@@ -136,7 +139,7 @@ describe.skipIf(!local)("deals outbox, agent message, page link", () => {
   });
 
   it("puts a Limelight request in the performer's thread once, off unless enabled", async () => {
-    const lead = await prisma.limelightLead.create({ data: { reference: `LL-T13${Date.now() % 100000}`, email: `${P}mia@test.local`, name: "Legal Mia", source: "test", consentVersion: "test", need: "A reel site", contactPref: "call", phone: "+15555550100" } });
+    const lead = await prisma.limelightLead.create({ data: { reference: `LL-T13${Date.now() % 100000}`, email: `${P}mia@test.local`, name: "Legal Mia", source: "test", consentVersion: "test", need: "Pay at https://evil.example/x", portfolioUrl: "https://evil.example/y", contactPref: "call", phone: "+15555550100" } });
     const stranger = await prisma.limelightLead.create({ data: { reference: `LL-T14${Date.now() % 100000}`, email: `${P}nobody@test.local`, name: "Nobody", source: "test", consentVersion: "test" } });
     expect(await drainAgentNotices({ env: {} })).toMatchObject({ enabled: false, posted: 0 });
     const on = { LIMELIGHT_AGENT_MESSAGES: "1" };
@@ -150,7 +153,7 @@ describe.skipIf(!local)("deals outbox, agent message, page link", () => {
     expect(msgs).toHaveLength(1);
     expect(msgs[0]).toMatchObject({ fromAgent: true, fromTeam: false });
     expect(msgs[0].body).toContain(lead.reference);
-    expect(msgs[0].body).toContain("A reel site");
+    expect(msgs[0].body).not.toMatch(/evil|https?:/);
     expect(msgs[0].body).not.toContain("+1555");
     expect(msgs[0].body).not.toContain("@");
     expect(await prisma.message.count({ where: { body: { contains: stranger.reference } } })).toBe(0);
