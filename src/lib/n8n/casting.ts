@@ -311,6 +311,8 @@ export async function listedUserIds(tx: Tx, allowlist: readonly string[]): Promi
 // ------------------------------------------------------------- completion
 
 const text = (max: number) => z.string().trim().max(max);
+/** Optional display text from the workflow: an over-length value is cut, anything else is null. One long field never drops a role. */
+const cut = (max: number) => z.unknown().optional().transform((v) => (typeof v === "string" && v.trim() ? v.trim().slice(0, max) : null));
 const httpsUrl = z
   .string()
   .trim()
@@ -337,29 +339,30 @@ export const RankedRole = z.object({
   project: text(200).min(1),
   role: text(200).min(1),
   sourceUrl: httpsUrl,
-  city: text(120).nullish(),
+  city: cut(120),
   remote: z.boolean().nullish(),
   /** Round 13: "2027-01-05" (shown as a date) or a short text such as "Rolling"; anything else dropped. */
   deadline: text(80).nullish().catch(null),
-  category: text(80).nullish(),
+  category: cut(80),
   /** Round 13: the match score, 0 to 100 (rounded). Out of range: dropped, the role kept. */
   score: z.number().min(0).max(100).nullish().catch(null),
   /** Round 13: why it fits, at most 6 (more are cut), each at most 200 characters; bad items dropped. */
   reasons: z.array(z.unknown()).catch([]).transform((a) => a.flatMap((x) => (typeof x === "string" && x.trim() ? [x.trim().slice(0, 200)] : [])).slice(0, MAX_REASONS)),
   /** Round 13: a short briefing for this performer, at most 1500 characters (longer is cut). */
   briefing: z.unknown().optional().transform((v) => (typeof v === "string" && v.trim() ? v.trim().slice(0, MAX_BRIEFING) : null)),
-  review: z.array(text(300)).max(20).catch([]),
+  review: z.array(z.unknown()).catch([]).transform((a) => a.flatMap((x) => (typeof x === "string" && x.trim() ? [x.trim().slice(0, 300)] : [])).slice(0, 20)),
   draft: z
     .object({ subject: text(300), body: text(4000), route: text(80).nullish() })
-    .nullish(),
+    .nullish()
+    .catch(null),
   /**
    * Round 9: the full description for "Get more details". All optional: a
    * listing that does not say is shown without it.
    */
-  production: text(200).nullish(),
-  description: text(6000).nullish(),
-  startsOn: text(40).nullish(),
-  endsOn: text(40).nullish(),
+  production: cut(200),
+  description: cut(6000),
+  startsOn: cut(40),
+  endsOn: cut(40),
   pay: z
     .object({
       paid: z.boolean().nullish(),
@@ -368,7 +371,7 @@ export const RankedRole = z.object({
     })
     .nullish()
     .catch(null),
-  union: text(80).nullish(),
+  union: cut(80),
   /** What the role asks applicants to send (round 7b): questions and videos. */
   submission: z
     .object({
