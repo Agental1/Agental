@@ -18,10 +18,10 @@ import koApp from "../../../messages/ko/app.json";
  *
  * When a request's email address belongs to a performer's account, the
  * agent leaves a message in that performer's Messages thread (fromAgent),
- * in addition to the team alert email, which is unchanged. The message holds
- * what the performer may see: the reference, what they asked for, whether
- * they asked for a call back and the portfolio link they gave. Never the
- * email address or the phone number.
+ * in addition to the team alert email, which is unchanged. Anyone can
+ * type anyone's address into the public form, so the message holds only the
+ * reference and our own fixed text: never anything from the form (what they
+ * asked, a link, an email address, a phone number).
  *
  * Off unless LIMELIGHT_AGENT_MESSAGES=1. Held while the pause switch is on.
  * One message per lead: an OutboxMessage row with a unique key is the claim,
@@ -42,16 +42,10 @@ const ALL = { en: enApp, fr: frApp, es: esApp, zh: zhApp, it: itApp, pt: ptApp, 
 type Strings = (typeof enApp)["emails"]["limelightAgent"];
 const fill = (s: string, v: Record<string, string>) => s.replace(/\{(\w+)\}/g, (_, k: string) => v[k] ?? "");
 
-export function agentNoticeText(
-  lead: { reference: string; need: string | null; contactPref: string | null; portfolioUrl: string | null },
-  locale: string
-): { subject: string; body: string } {
+/** The reference (made by the server) and our own words: nothing typed into the public form. */
+export function agentNoticeText(lead: { reference: string }, locale: string): { subject: string; body: string } {
   const s = (ALL[toLocale(locale)] ?? ALL.en).emails.limelightAgent as Strings;
-  const lines = [fill(s.intro, { reference: lead.reference })];
-  if (lead.need?.trim()) lines.push(fill(s.need, { need: lead.need.trim().slice(0, 600) }));
-  if (lead.contactPref === "call") lines.push(s.call);
-  if (lead.portfolioUrl) lines.push(fill(s.portfolio, { url: lead.portfolioUrl.slice(0, 300) }));
-  return { subject: s.subject, body: lines.join("\n\n") };
+  return { subject: s.subject, body: fill(s.intro, { reference: lead.reference }) };
 }
 
 type Db = Pick<PrismaClient, "limelightLead" | "user" | "thread" | "message" | "outboxMessage">;
@@ -102,11 +96,7 @@ export async function drainAgentNotices(
         throw error;
       }
       try {
-        const detail = lead as { need?: string | null; contactPref?: string | null };
-        const text = agentNoticeText(
-          { reference: lead.reference, need: detail.need ?? null, contactPref: detail.contactPref ?? null, portfolioUrl: lead.portfolioUrl },
-          user.locale
-        );
+        const text = agentNoticeText({ reference: lead.reference }, user.locale);
         let thread = await db.thread.findFirst({
           where: { userId: user.id, kind: "TEAM", hiddenForUserAt: null, subject: text.subject },
           select: { id: true },

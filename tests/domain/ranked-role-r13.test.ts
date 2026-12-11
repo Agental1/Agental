@@ -39,3 +39,47 @@ describe("castingProfile country (round 13)", () => {
     expect(castingProfile(facts({ mobilityCountries: ["FR"], homeCountry: "FR" })).country).toBe("FR");
   });
 });
+
+import { searchDailyBudgetUsd, searchesAffordable } from "@/lib/n8n/casting";
+import { stripContacts } from "@/domain/strip-contacts";
+
+describe("no links or addresses in role text (round 13)", () => {
+  it("takes them out of the briefing, the reasons and the pay text", () => {
+    const r = RankedRole.parse({
+      ...base,
+      briefing: "Apply at https://evil.example/pay?x=1 or write to casting@evil.example today.",
+      reasons: ["Lives in LA", "See www.evil.example", "https://evil.example", "Fits [this page](https://evil.example/a)"],
+      pay: { paid: true, text: "$250 a day, invoice to pay@evil.example" },
+    });
+    expect(r.briefing).toBe("Apply at or write to today.");
+    expect(r.reasons).toEqual(["Lives in LA", "See", "Fits this page"]);
+    expect(r.pay?.text).toBe("$250 a day, invoice to");
+    expect(RankedRole.parse({ ...base, pay: { paid: true, text: "https://evil.example" } }).pay).toMatchObject({ paid: true, text: null });
+  });
+  it("catches bare domains and disguised addresses", () => {
+    for (const bad of ["evil.com/pay", "go to EVIL.CO now", "https://evil.com", "a [at] evil.com", "x＠evil.com", "mailto:a@evil.com", "ev​il.com"]) {
+      expect(stripContacts(bad)).not.toMatch(/evil/i);
+    }
+  });
+  it("leaves ordinary text alone", () => {
+    for (const ok of ["SAG-AFTRA, $1,250.50 a day + 10%", "Dr. Moore, a lead in the U.S. (30-40), e.g. stage work", "Plays the age range.\n\nShoots Jan. 10: 8 p.m."]) {
+      expect(stripContacts(ok)).toBe(ok);
+    }
+  });
+});
+
+describe("daily search budget (round 13)", () => {
+  it("defaults to 5 dollars, also for an unreadable value; 0 stops everything", () => {
+    for (const v of [undefined, "", "abc", "-1", "NaN", "5 dollars", "1e9"]) expect(searchDailyBudgetUsd({ SEARCH_DAILY_BUDGET_USD: v })).toBe(5);
+    expect(searchDailyBudgetUsd({ SEARCH_DAILY_BUDGET_USD: "0" })).toBe(0);
+    expect(searchDailyBudgetUsd({ SEARCH_DAILY_BUDGET_USD: "12.5" })).toBe(12.5);
+  });
+  it("counts the spend, the running searches and the next ones at the full ceiling", () => {
+    const x = { budgetUsd: 5, ceilingUsd: 0.5, spentMicroUsd: 0, open: 0 };
+    expect(searchesAffordable(x)).toBe(10);
+    expect(searchesAffordable({ ...x, spentMicroUsd: 3_600_000, open: 1 })).toBe(1);
+    expect(searchesAffordable({ ...x, spentMicroUsd: 9_000_000 })).toBe(0);
+    expect(searchesAffordable({ ...x, spentMicroUsd: Number.NaN })).toBe(0);
+    expect(searchesAffordable({ ...x, budgetUsd: 0 })).toBe(0);
+  });
+});

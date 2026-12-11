@@ -57,6 +57,8 @@ describe.skipIf(!local)("round 9: searches through n8n, three fictional performe
   beforeAll(async () => {
     restoreRun = await turnSearchesOn();
     vi.stubEnv("N8N_SHARED_SECRET", SECRET);
+    // The daily budget has its own tests (r13-search-review).
+    vi.stubEnv("SEARCH_DAILY_BUDGET_USD", "1000");
     vi.stubEnv("SEARCH_COST_CEILING_USD", "0.50");
     parked = await prisma.roleSearchRequest.findMany({ where: { status: { in: ["queued", "running"] } }, select: { id: true, status: true } });
     await prisma.roleSearchRequest.updateMany({ where: { id: { in: parked.map((r) => r.id) } }, data: { status: "parked_by_test" } });

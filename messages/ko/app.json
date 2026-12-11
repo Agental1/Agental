@@ -1218,10 +1218,7 @@
     },
     "limelightAgent": {
       "subject": "Limelight 요청",
-      "intro": "Limelight 요청이 접수되었습니다(참조 번호 {reference}). 메시지와 이메일로 안내해 드리겠습니다.",
-      "need": "요청하신 내용: {need}",
-      "call": "전화 연락을 요청하셨습니다.",
-      "portfolio": "공유해 주신 포트폴리오: {url}"
+      "intro": "Limelight 요청이 접수되었습니다(참조 번호 {reference}). 메시지와 이메일로 안내해 드리겠습니다."
     }
   },
   "unsubscribe": {

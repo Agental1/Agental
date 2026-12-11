@@ -1218,10 +1218,7 @@
     },
     "limelightAgent": {
       "subject": "Limelight request",
-      "intro": "Your Limelight request arrived (reference {reference}). We will follow up here in Messages and by email.",
-      "need": "What you asked for: {need}",
-      "call": "You asked for a call back.",
-      "portfolio": "The portfolio you shared: {url}"
+      "intro": "Your Limelight request arrived (reference {reference}). We will follow up here in Messages and by email."
     }
   },
   "unsubscribe": {

@@ -1218,10 +1218,7 @@
     },
     "limelightAgent": {
       "subject": "Limelight 申请",
-      "intro": "你的 Limelight 申请已收到（编号 {reference}）。我们会在消息中和通过电子邮件跟进。",
-      "need": "你的需求：{need}",
-      "call": "你希望我们回电。",
-      "portfolio": "你分享的作品集：{url}"
+      "intro": "你的 Limelight 申请已收到（编号 {reference}）。我们会在消息中和通过电子邮件跟进。"
     }
   },
   "unsubscribe": {

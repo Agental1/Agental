@@ -80,6 +80,8 @@ const reset = async () => {
 describe.skipIf(!local)("round 13: search pipeline", () => {
   beforeAll(async () => {
     vi.stubEnv("N8N_SHARED_SECRET", SECRET);
+    // The daily budget has its own tests (r13-search-review).
+    vi.stubEnv("SEARCH_DAILY_BUDGET_USD", "1000");
     vi.stubEnv("WORKFLOW_MODE", "");
     vi.stubEnv("SEARCH_COST_CEILING_USD", "0.50");
     savedRun = await prisma.appSetting.findUnique({ where: { key: "search.run" } });

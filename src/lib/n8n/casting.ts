@@ -5,14 +5,15 @@ import { bearerMatches } from "@/lib/limelight/request";
 import { agentEligibility } from "@/lib/agents";
 import { searchAccess } from "@/lib/app-settings";
 import { loadProfileFacts } from "@/lib/workflow/profiles";
-import { startRoleSearch } from "@/lib/role-search";
+import { heldSearches, searchesThatSpent, startRoleSearch } from "@/lib/role-search";
 import { getTalentPlan } from "@/lib/billing/entitlement";
-import { FIRST_AUTO_KEY, PERIOD_DAYS, busySlots, searchPaceFor, type SearchPace } from "@/domain/role-search";
+import { FIRST_AUTO_KEY, PERIOD_DAYS, allowanceFor, busySlots, periodActive, searchPaceFor, type SearchPace } from "@/domain/role-search";
 import { PlanB2C } from "@/domain/enums";
 import { workflowMode, type WorkflowMode } from "@/domain/workflow/eligibility";
 import type { ProfileFacts } from "@/domain/workflow/profile";
 import { isHashedEntry } from "@/domain/onboarding-chat-switch";
 import type { RunSetting } from "@/domain/search-run-switch";
+import { stripContacts } from "@/domain/strip-contacts";
 import { enqueueDealPending } from "@/lib/n8n/deals";
 
 /**
@@ -112,6 +113,57 @@ export function searchCostCeilingUsd(env: Record<string, string | undefined> = p
   return Number.isFinite(n) && n > 0 && n <= 20 ? n : DEFAULT_SEARCH_COST_CEILING_USD;
 }
 
+/**
+ * Round 13: the most all searches together may cost in a day (UTC), in US
+ * dollars (`SEARCH_DAILY_BUDGET_USD`, default 5; 0 stops every search). An
+ * unreadable value is the default.
+ */
+export const DEFAULT_SEARCH_DAILY_BUDGET_USD = 5;
+export function searchDailyBudgetUsd(env: Record<string, string | undefined> = process.env): number {
+  const raw = (env.SEARCH_DAILY_BUDGET_USD ?? "").trim();
+  const n = Number(raw);
+  return raw && Number.isFinite(n) && n >= 0 && n <= 1000 ? n : DEFAULT_SEARCH_DAILY_BUDGET_USD;
+}
+
+/**
+ * How many more searches may start: what is left of the budget once the
+ * recorded cost and the full ceiling of every open search are set aside.
+ * Anything unreadable means none (fail closed).
+ */
+export function searchesAffordable(x: { budgetUsd: number; ceilingUsd: number; spentMicroUsd: number; open: number }): number {
+  const ceiling = Math.round(x.ceilingUsd * 1_000_000);
+  const left = Math.round(x.budgetUsd * 1_000_000) - x.spentMicroUsd - x.open * ceiling;
+  const n = Math.floor(left / ceiling);
+  return Number.isFinite(n) ? Math.max(0, n) : 0;
+}
+
+/** Today's recorded casting cost. A read error is thrown: the claim fails and hands out nothing. */
+export async function castingSpentToday(tx: Tx, now: Date): Promise<number> {
+  const r = await tx.aiUsage.aggregate({ where: { kind: "casting.search", createdAt: { gte: dayStart(now) } }, _sum: { costMicroUsd: true } });
+  return r._sum.costMicroUsd ?? 0;
+}
+
+const dayStart = (now: Date) => new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate()));
+
+/**
+ * Searches whose cost is not known yet, each counted at the full ceiling: the
+ * running ones, and today's timed-out ones that never reported a cost (the
+ * workflow may have spent it all the same).
+ */
+async function openSearches(tx: Tx, now: Date): Promise<number> {
+  const running = await tx.roleSearchRequest.count({ where: { status: "running" } });
+  const lost = await tx.roleSearchRequest.findMany({
+    where: { status: "failed", error: TIMEOUT_ERROR, startedAt: { gte: dayStart(now) } },
+    select: { id: true },
+  });
+  const reported = await tx.aiUsage.findMany({
+    where: { kind: "casting.search", ref: { in: lost.map((r) => r.id) } },
+    select: { ref: true },
+    distinct: ["ref"],
+  });
+  return running + lost.length - reported.length;
+}
+
 /** Round 13: the most roles one completion keeps (sent to n8n as `limits.maxRoles`). */
 export const MAX_ROLES = 8;
 export const MAX_REASONS = 6;
@@ -121,6 +173,8 @@ export const TIMEOUT_ERROR = "timed out";
 
 /** A claim older than this never got its completion (crash, missing result). */
 export const CLAIM_TTL_MS = 30 * 60 * 1000;
+/** A completion later than this after the claim keeps its cost, never its roles. */
+export const LATE_TTL_MS = 2 * 60 * 60 * 1000;
 const TX = { timeout: 20_000, maxWait: 10_000 };
 
 /** Casting sites the workflow searches; the only hosts a "source" link may point at. */
@@ -158,6 +212,19 @@ export async function queueScheduledSearches(now: Date, mode: WorkflowMode): Pro
 }
 
 /**
+ * Claims that never completed: fail them, which gives the search back. Runs
+ * before the claim's own transaction (and while paused or off), so a running
+ * row never stays stuck and no row lock is held while waiting on a performer's.
+ */
+export async function sweepTimedOutSearches(now = new Date()): Promise<number> {
+  const { count } = await prisma.roleSearchRequest.updateMany({
+    where: { status: "running", startedAt: { lt: new Date(now.getTime() - CLAIM_TTL_MS) } },
+    data: { status: "failed", completedAt: now, error: TIMEOUT_ERROR },
+  });
+  return count;
+}
+
+/**
  * Claim up to `limit` queued searches for one n8n execution. A retry of the
  * same execution gets back the rows it already holds instead of new ones.
  */
@@ -167,21 +234,20 @@ export async function claimCastingJobs(
    * run: the "Run searches" setting (round 13). Absent: on, no list. The route
    * never calls this while it is off.
    */
-  opts: { now?: Date; mode?: WorkflowMode; run?: Pick<RunSetting, "mode" | "allowlist"> } = {}
-): Promise<{ jobs: CastingJob[]; canceled: number }> {
+  opts: { now?: Date; mode?: WorkflowMode; run?: Pick<RunSetting, "mode" | "allowlist">; spentToday?: typeof castingSpentToday } = {}
+): Promise<{ jobs: CastingJob[]; canceled: number; budgetReached: boolean }> {
   const now = opts.now ?? new Date();
   const mode = opts.mode ?? workflowMode();
   const run = opts.run ?? { mode: "on" as const, allowlist: [] };
-  if (run.mode === "off") return { jobs: [], canceled: 0 };
+  if (run.mode === "off") return { jobs: [], canceled: 0, budgetReached: false };
   const listedOnly = run.mode === "allowlist";
+  await sweepTimedOutSearches(now);
   return prisma.$transaction(async (tx) => {
+    // Round 13: one claim at a time, so two at once can never both spend what
+    // is left of the daily budget. Always the first lock taken.
+    await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext('casting-claim'))`;
     // Round 13: the accounts on the "Run searches" list (plain or hashed entries).
     const listed = await listedUserIds(tx, run.allowlist);
-    // Claims that never completed: fail them, which gives the search back.
-    await tx.roleSearchRequest.updateMany({
-      where: { status: "running", startedAt: { lt: new Date(now.getTime() - CLAIM_TTL_MS) } },
-      data: { status: "failed", completedAt: now, error: TIMEOUT_ERROR },
-    });
     const held = await tx.roleSearchRequest.findMany({
       where: { status: "running", claimedBy: input.executionId },
       select: { id: true, userId: true, clientKey: true },
@@ -231,13 +297,26 @@ export async function claimCastingJobs(
           userId: { in: users },
           OR: [{ status: "running" }, { startedAt: { gt: new Date(now.getTime() - maxGap) } }],
         },
-        select: { userId: true, status: true, startedAt: true },
+        select: { id: true, userId: true, status: true, startedAt: true },
       });
+      // Round 13: a failed or canceled search that spent money still holds its slot for the gap.
+      const spent = await searchesThatSpent(tx, active.filter((a) => a.status === "failed" || a.status === "canceled").map((a) => a.id));
       for (const u of users) {
         const { plan } = await getTalentPlan(u, now, tx);
         const pace: SearchPace = searchPaceFor(plan);
-        free.set(u, Math.max(0, pace.slots - busySlots(active.filter((a) => a.userId === u), now, pace)));
+        free.set(u, Math.max(0, pace.slots - busySlots(active.filter((a) => a.userId === u).map((a) => ({ ...a, spent: spent.has(a.id) })), now, pace)));
       }
+    }
+    // Round 13: the daily budget. Rows this execution already holds were counted when claimed.
+    let affordable = 0;
+    let budgetReached = false;
+    if (held.length === 0 && due.length > 0) {
+      affordable = searchesAffordable({
+        budgetUsd: searchDailyBudgetUsd(),
+        ceilingUsd: searchCostCeilingUsd(),
+        spentMicroUsd: await (opts.spentToday ?? castingSpentToday)(tx, now),
+        open: await openSearches(tx, now),
+      });
     }
     const rows: typeof due = [];
     for (const r of due) {
@@ -248,6 +327,11 @@ export async function claimCastingJobs(
       if (rows.length >= input.limit) break;
       const left = free.get(r.userId) ?? 0;
       if (left <= 0) continue;
+      if (rows.length >= affordable) {
+        // The search stays queued: it runs another day.
+        budgetReached = true;
+        break;
+      }
       free.set(r.userId, left - 1);
       rows.push(r);
     }
@@ -288,7 +372,7 @@ export async function claimCastingJobs(
       }
       jobs.push({ requestId: row.id, profile: castingProfile(facts) });
     }
-    return { jobs, canceled };
+    return { jobs, canceled, budgetReached };
   }, TX);
 }
 
@@ -314,6 +398,8 @@ export async function listedUserIds(tx: Tx, allowlist: readonly string[]): Promi
 const text = (max: number) => z.string().trim().max(max);
 /** Optional display text from the workflow: an over-length value is cut, anything else is null. One long field never drops a role. */
 const cut = (max: number) => z.unknown().optional().transform((v) => (typeof v === "string" && v.trim() ? v.trim().slice(0, max) : null));
+/** Like `cut`, with every web address and email address taken out first (round 13: never relies on n8n for it). */
+const cleaned = (v: unknown, max: number) => (typeof v === "string" ? stripContacts(v.slice(0, max * 2)).slice(0, max).trim() || null : null);
 const httpsUrl = z
   .string()
   .trim()
@@ -348,9 +434,9 @@ export const RankedRole = z.object({
   /** Round 13: the match score, 0 to 100 (rounded). Out of range: dropped, the role kept. */
   score: z.number().min(0).max(100).nullish().catch(null),
   /** Round 13: why it fits, at most 6 (more are cut), each at most 200 characters; bad items dropped. */
-  reasons: z.array(z.unknown()).catch([]).transform((a) => a.flatMap((x) => (typeof x === "string" && x.trim() ? [x.trim().slice(0, 200)] : [])).slice(0, MAX_REASONS)),
+  reasons: z.array(z.unknown()).catch([]).transform((a) => a.flatMap((x) => cleaned(x, 200) ?? []).slice(0, MAX_REASONS)),
   /** Round 13: a short briefing for this performer, at most 1500 characters (longer is cut). */
-  briefing: z.unknown().optional().transform((v) => (typeof v === "string" && v.trim() ? v.trim().slice(0, MAX_BRIEFING) : null)),
+  briefing: z.unknown().optional().transform((v) => cleaned(v, MAX_BRIEFING)),
   review: z.array(z.unknown()).catch([]).transform((a) => a.flatMap((x) => (typeof x === "string" && x.trim() ? [x.trim().slice(0, 300)] : [])).slice(0, 20)),
   draft: z
     .object({ subject: text(300), body: text(4000), route: text(80).nullish() })
@@ -368,7 +454,7 @@ export const RankedRole = z.object({
     .object({
       paid: z.boolean().nullish(),
       rateUsd: z.number().min(0).max(1_000_000).nullish(),
-      text: text(200).nullish(),
+      text: text(200).nullish().transform((v) => cleaned(v, 200)),
     })
     .nullish()
     .catch(null),
@@ -420,6 +506,7 @@ export type CompleteOutcome =
   | "canceled"
   | "failed"
   | "already_recorded"
+  | "too_late"
   | "not_claimed"
   | "unknown_request";
 
@@ -445,8 +532,15 @@ async function completeOne(
   const requestId = r.requestId;
   const pendingDeals: { dealId: string; profileId: string }[] = [];
   const out = await prisma.$transaction(async (tx) => {
-    const [row] = await tx.$queryRaw<{ id: string; userId: string; status: string; claimedBy: string | null; error: string | null }[]>`
-      SELECT id, "userId", status, "claimedBy", error FROM "public"."role_search_requests"
+    // The performer's lock (the one a click takes) before the row's, so the
+    // allowance read for a late completion cannot move. Only for a row already
+    // handed out: a claim holds queued rows while it waits for this lock.
+    const seen = await tx.roleSearchRequest.findUnique({ where: { id: requestId }, select: { userId: true, status: true } });
+    if (seen && (seen.status === "running" || seen.status === "failed")) {
+      await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${"role-search:" + seen.userId}))`;
+    }
+    const [row] = await tx.$queryRaw<{ id: string; userId: string; status: string; claimedBy: string | null; error: string | null; startedAt: Date | null }[]>`
+      SELECT id, "userId", status, "claimedBy", error, "startedAt" FROM "public"."role_search_requests"
       WHERE id = ${requestId} FOR UPDATE`;
     if (!row) return { requestId, outcome: "unknown_request" as const };
     // Round 9: what this search cost, whatever its outcome (a failed or timed-out
@@ -462,6 +556,15 @@ async function completeOne(
     const late = row.status === "failed" && row.error === TIMEOUT_ERROR && row.claimedBy === executionId;
     if (["done", "failed", "canceled"].includes(row.status) && !late) return { requestId, outcome: "already_recorded" as const };
     if (!late && (row.status !== "running" || row.claimedBy !== executionId)) return { requestId, outcome: "not_claimed" as const };
+    // Round 13: more than 2 hours after the claim, or (once the timeout gave
+    // the place back) when the performer's other searches already fill the
+    // allowance: the cost above is kept, the roles are not.
+    const tooOld = row.startedAt !== null && row.startedAt.getTime() < now.getTime() - LATE_TTL_MS;
+    const found = r.status === "completed" || r.status === "no_verified_matches";
+    if (tooOld || (late && found && (await allowanceFull(tx, row.userId, now)))) {
+      if (!late) await tx.roleSearchRequest.update({ where: { id: requestId }, data: { status: "failed", completedAt: now, error: TIMEOUT_ERROR } });
+      return { requestId, outcome: "too_late" as const };
+    }
     if (r.status === "cost_ceiling") {
       await tx.roleSearchRequest.update({
         where: { id: requestId },
@@ -602,6 +705,15 @@ async function completeOne(
   // Round 13: each new role is a pending deal for the deals webhook (off unless configured; never throws).
   for (const deal of pendingDeals) await enqueueDealPending(deal);
   return out;
+}
+
+/** Do the performer's queued, running and used searches already fill the allowance? (A failed one is not among them.) */
+async function allowanceFull(tx: Tx, userId: string, now: Date): Promise<boolean> {
+  const { plan } = await getTalentPlan(userId, now, tx);
+  const u = await tx.user.findUnique({ where: { id: userId }, select: { searchPeriodStartedAt: true, searchQuotaResetAt: true } });
+  const start = u?.searchPeriodStartedAt ?? null;
+  const { held } = await heldSearches(tx, userId, periodActive(start, now) ? start : null, u?.searchQuotaResetAt);
+  return held.length >= allowanceFor(plan).count;
 }
 
 /**

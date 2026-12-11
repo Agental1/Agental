@@ -79,6 +79,16 @@ export async function heldSearches(
   return { used, held: rows };
 }
 
+/** Of these searches, the ones with a recorded cost (AiUsage): they cost money whatever their outcome. */
+export async function searchesThatSpent(db: Pick<typeof prisma, "aiUsage">, ids: string[]): Promise<Set<string>> {
+  if (ids.length === 0) return new Set();
+  const rows = await db.aiUsage.findMany({
+    where: { kind: "casting.search", ref: { in: ids }, costMicroUsd: { gt: 0 } },
+    select: { ref: true },
+  });
+  return new Set(rows.map((r) => r.ref));
+}
+
 /** How many recent searches the schedule reads at least (it needs `slots` of them). */
 const RECENT_STARTS_FLOOR = 50;
 
@@ -192,6 +202,14 @@ export async function startRoleSearch(
       const planned = r.scheduledFor ?? r.createdAt;
       return r.startedAt && r.startedAt > planned ? r.startedAt : planned;
     });
+    // Round 13: a failed or canceled search that spent money gave its place back,
+    // but its slot still waits the gap (no relaunch at once).
+    const given = await tx.roleSearchRequest.findMany({
+      where: { userId, status: { in: ["failed", "canceled"] }, startedAt: { gt: new Date(now.getTime() - pace.spacingMs) } },
+      select: { id: true, startedAt: true },
+    });
+    const spent = await searchesThatSpent(tx, given.map((r) => r.id));
+    for (const r of given) if (r.startedAt && spent.has(r.id)) starts.push(r.startedAt);
     const scheduledFor = nextSearchStart(starts, now, pace);
     const row = await tx.roleSearchRequest.create({
       data: { userId, plan, periodKey, seq, clientKey, status: "queued", scheduledFor },

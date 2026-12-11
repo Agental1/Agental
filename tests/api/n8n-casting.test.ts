@@ -54,6 +54,8 @@ describe.skipIf(!local)("n8n casting link", () => {
   beforeAll(async () => {
     restoreRun = await turnSearchesOn();
     vi.stubEnv("N8N_SHARED_SECRET", SECRET);
+    // The daily budget has its own tests (r13-search-review).
+    vi.stubEnv("SEARCH_DAILY_BUDGET_USD", "1000");
     // Nothing else may sit in the queue for these tests; other rows are parked and put back after.
     parked = await prisma.roleSearchRequest.findMany({ where: { status: { in: ["queued", "running"] } }, select: { id: true, status: true, startedAt: true, claimedBy: true } });
     await prisma.roleSearchRequest.updateMany({ where: { id: { in: parked.map((r) => r.id) } }, data: { status: "parked_by_test" } });
