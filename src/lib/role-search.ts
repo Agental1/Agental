@@ -17,7 +17,8 @@ import {
 import { B2C_PLANS } from "@/domain/pricing";
 import { workflowMode as currentMode } from "@/domain/workflow/eligibility";
 import { effectiveStatus } from "@/domain/account-model";
-import { searchesRunning } from "@/lib/app-settings";
+import { searchRunSetting } from "@/lib/app-settings";
+import { runsFor } from "@/domain/search-run-switch";
 
 /**
  * AI role searches, server side. The quota is checked and the row written in
@@ -206,7 +207,8 @@ export function listMyRoleSearches(userId: string, take = 20) {
     where: { userId },
     orderBy: { createdAt: "desc" },
     take,
-    select: { id: true, status: true, createdAt: true, scheduledFor: true, startedAt: true, completedAt: true },
+    // `error` is internal: pages map it to plain words (src/domain/search-failure.ts), never show it.
+    select: { id: true, status: true, createdAt: true, scheduledFor: true, startedAt: true, completedAt: true, error: true },
   });
 }
 
@@ -258,14 +260,15 @@ export interface MySearchStatus {
  * (Test accounts in test mode, real ones in live), the claim's own rule.
  */
 export async function searchesWillStart(userId: string, mode: WorkflowMode = currentMode()): Promise<boolean> {
-  if (!(await searchesRunning())) return false;
+  const run = await searchRunSetting();
+  if (run.mode === "off") return false;
   const u = await prisma.user.findUnique({
     where: { id: userId },
-    select: { kind: true, isStaff: true, isAdmin: true, accountStatus: true },
+    select: { kind: true, isStaff: true, isAdmin: true, accountStatus: true, email: true },
   });
   if (!u) return false;
-  const status = effectiveStatus(u);
-  return mode === "live" ? status === "UNREVIEWED" || status === "APPROVED" : status === "TEST";
+  // Round 13: "listed accounts only", and a listed real account in test mode.
+  return runsFor(run, { email: u.email, status: effectiveStatus(u) }, mode);
 }
 
 /**

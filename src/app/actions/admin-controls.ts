@@ -5,9 +5,10 @@ import { currentAdminId } from "@/lib/limelight/admin";
 import { redirect } from "@/i18n/navigation";
 import { toLocale } from "@/i18n/routing";
 import { isEmailCategory } from "@/lib/email-unsubscribe";
-import { setEmailCategoryApproved, setEmailVerificationRequired, setOnboardingChatMode, setPaused, setSearchAccess, setSearchesRunning, updateOnboardingChatAllowlist } from "@/lib/app-settings";
+import { setEmailCategoryApproved, setEmailVerificationRequired, setOnboardingChatMode, setPaused, setSearchAccess, setSearchRunMode, updateOnboardingChatAllowlist, updateSearchRunAllowlist } from "@/lib/app-settings";
 import { isChatSwitchMode, parseAllowlistInput } from "@/domain/onboarding-chat-switch";
 import { isSearchAccess } from "@/domain/workflow/eligibility";
+import { isRunMode } from "@/domain/search-run-switch";
 
 /** Round 9: approve (or stop) one automatic email category. Admins only, audited. */
 export async function setEmailApprovalForm(formData: FormData): Promise<void> {
@@ -31,19 +32,35 @@ export async function setPauseForm(formData: FormData): Promise<void> {
 }
 
 /**
- * Round 11.1: "Run searches". Turning it on needs the confirmation box (each
- * search then costs money); turning it off never does. Admins only, audited.
+ * Round 11.1: "Run searches". Round 13: three modes (off, listed accounts only,
+ * on). Any mode but off needs the confirmation box (each search then costs
+ * money); turning it off never does. Admins only, audited.
  */
 export async function setRunSearchesForm(formData: FormData): Promise<void> {
   const locale = toLocale(String(formData.get("locale") ?? "en"));
   const adminId = await currentAdminId();
-  const running = formData.get("running") === "1";
-  if (adminId && (!running || formData.get("confirm") === "yes")) {
-    await setSearchesRunning(adminId, running);
+  const raw = String(formData.get("mode") ?? "");
+  // A page from before round 13 posts `running` (1 or 0).
+  const mode = isRunMode(raw) ? raw : formData.get("running") === "1" ? "on" : formData.get("running") === "0" ? "off" : null;
+  if (adminId && mode && (mode === "off" || formData.get("confirm") === "yes")) {
+    await setSearchRunMode(adminId, mode);
     revalidatePath("/[locale]/admin", "layout");
     redirect({ href: "/admin/controles?saved=1#run", locale });
   }
   redirect({ href: "/admin/controles?runConfirm=1#run", locale });
+}
+
+/** Round 13: the accounts "listed accounts only" runs (textarea, one address per line). Admins only, audited. */
+export async function updateSearchRunAllowlistForm(formData: FormData): Promise<void> {
+  const locale = toLocale(String(formData.get("locale") ?? "en"));
+  const adminId = await currentAdminId();
+  if (adminId) {
+    const add = parseAllowlistInput(String(formData.get("add") ?? ""));
+    const remove = formData.getAll("remove").map(String);
+    await updateSearchRunAllowlist(adminId, { add, remove });
+  }
+  revalidatePath("/[locale]/admin", "layout");
+  redirect({ href: "/admin/controles?saved=1#run", locale });
 }
 
 /**

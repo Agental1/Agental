@@ -107,7 +107,7 @@ describe.skipIf(!local)("round 9: searches through n8n, three fictional performe
   it("claims the two queued searches with the minimum profile and the cost ceiling", async () => {
     const { status, json } = await call(claimRoute, { limit: 10, executionId: "r9exec1" });
     expect(status).toBe(200);
-    expect(json.limits).toEqual({ costCeilingUsd: 0.5 });
+    expect(json.limits).toEqual({ costCeilingUsd: 0.5, maxRoles: 8 });
     const mine = json.jobs.filter((j: { requestId: string }) => j.requestId);
     expect(mine).toHaveLength(2);
     const text = JSON.stringify(json);

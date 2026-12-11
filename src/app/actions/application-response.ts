@@ -5,6 +5,7 @@ import { z } from "zod";
 import { auth } from "@/auth";
 import { prisma } from "@/lib/db";
 import { audit } from "@/lib/audit";
+import { cancelPendingDecline, enqueueDealDecision, scheduleDealsDrain } from "@/lib/n8n/deals";
 import { err, type ActionError } from "@/domain/action-result";
 import {
   Answers,
@@ -57,6 +58,8 @@ export async function acceptRole(draftId: unknown): Promise<ResponseResult> {
     data: { status: "ACCEPTED", acceptedAt: new Date() },
   });
   if (count !== 1) return { ok: false, error: err("errors.invalidInput") };
+  // Round 13: tell the n8n deals webhook (off unless configured; never blocks the click).
+  if (await enqueueDealDecision({ dealId: own.draft.id, profileId: own.draft.profileId, decision: "accept" })) scheduleDealsDrain();
   await audit({ actorUserId: own.userId, action: "application.accept", resourceType: "ApplicationDraft", resourceId: own.draft.id });
   revalidate(own.draft.id);
   return { ok: true };
@@ -166,6 +169,7 @@ export async function declineRole(draftId: unknown): Promise<ResponseResult> {
     resourceId: own.draft.id,
     before: { status: own.draft.status },
   });
+  await enqueueDealDecision({ dealId: own.draft.id, profileId: own.draft.profileId, decision: "decline" });
   revalidate(own.draft.id);
   return { ok: true };
 }
@@ -203,6 +207,7 @@ export async function undoDeclineRole(draftId: unknown): Promise<ResponseResult>
         : { status: "DRAFT", reviewDecision: null, reviewedAt: null },
   });
   if (count !== 1) return { ok: false, error: err("errors.invalidInput") };
+  await cancelPendingDecline(id.data);
   await audit({ actorUserId: session.user.id, action: "application.decline.undo", resourceType: "ApplicationDraft", resourceId: id.data });
   revalidate(id.data);
   return { ok: true };

@@ -1,5 +1,7 @@
 import { bearerMatches } from "@/lib/limelight/request";
 import { runAutoEmails } from "@/lib/auto-emails";
+import { drainDealsOutbox } from "@/lib/n8n/deals";
+import { drainAgentNotices } from "@/lib/limelight/agent-notice";
 
 /**
  * GET /api/cron/notify (round 9, group 6): sends the automatic emails due
@@ -18,7 +20,11 @@ export async function GET(req: Request) {
   const headers = { "Cache-Control": "no-store" };
   if (!bearerMatches(req.headers, secret)) return Response.json({ ok: false }, { status: 401, headers });
   try {
-    return Response.json({ ok: true, ...(await runAutoEmails()) }, { headers });
+    const emails = await runAutoEmails();
+    // Round 13: retries for the deals webhooks and the Limelight agent messages (each off unless configured).
+    const deals = await drainDealsOutbox({ limit: 25 }).catch(() => null);
+    const agent = await drainAgentNotices({ limit: 25 }).catch(() => null);
+    return Response.json({ ok: true, ...emails, dealsSent: deals?.sent ?? null, agentMessages: agent?.posted ?? null }, { headers });
   } catch (error) {
     console.error("[cron] automatic emails failed", error instanceof Error ? error.name : "error");
     return Response.json({ ok: false }, { status: 500, headers });

@@ -457,6 +457,16 @@
         "tokens": "Tokens",
         "cost": "Coste",
         "column": "Coste"
+      },
+      "reasons": {
+        "costCeiling": "Límite de costo alcanzado",
+        "timedOut": "Tiempo agotado",
+        "providerError": "Error del proveedor",
+        "noResults": "Sin resultados de las fuentes",
+        "ineligible": "No elegible",
+        "noProfile": "Sin perfil",
+        "canceled": "Cancelada",
+        "unknown": "Otro"
       }
     },
     "accounts": {
@@ -946,7 +956,26 @@
         "confirm": "Confirmo: las búsquedas en cola empezarán y cada búsqueda cuesta dinero dentro de los límites indicados.",
         "needConfirm": "Marca la casilla de confirmación para empezar a ejecutar búsquedas.",
         "turnOn": "Activar",
-        "turnOff": "Desactivar"
+        "turnOff": "Desactivar",
+        "isListed": "Solo cuentas de la lista, desde {since}.",
+        "modes": {
+          "off": "Desactivado",
+          "allowlist": "Solo cuentas de la lista",
+          "on": "Activado"
+        },
+        "modeHints": {
+          "off": "Las búsquedas esperan en la cola. No se envía nada a n8n y nada cuesta dinero.",
+          "allowlist": "Solo empiezan las búsquedas de las cuentas de la lista de abajo. Una cuenta de la lista se ejecuta incluso en modo de prueba; los demás controles siguen aplicándose.",
+          "on": "Empieza toda búsqueda elegible, dentro de los espacios de cada plan. El modo de prueba sigue ejecutando solo cuentas Test (y las de la lista)."
+        },
+        "save": "Guardar",
+        "allowlistTitle": "Cuentas de la lista",
+        "allowlistLead": "Cuentas cuyas búsquedas se ejecutan en \"Solo cuentas de la lista\" (y en modo de prueba). Un correo por línea; una entrada sha256 guardada queda oculta.",
+        "hidden": "{count, plural, one {# dirección guardada (oculta)} other {# direcciones guardadas (ocultas)}}",
+        "none": "La lista no tiene direcciones visibles.",
+        "remove": "Quitar",
+        "add": "Agregar direcciones (una por línea)",
+        "addButton": "Agregar"
       },
       "access": {
         "title": "Las búsquedas con IA están abiertas a",
@@ -1227,7 +1256,15 @@
         "Tu agente de IA en Mensajes responde tus preguntas, y el equipo de Agental también está ahí."
       ],
       "welcomeCta": "Abrir tu panel",
-      "welcomeWhy": "Recibes este correo una sola vez, después de confirmar tu dirección. Los consejos y novedades siguen desactivados salvo que los actives."
+      "welcomeWhy": "Recibes este correo una sola vez, después de confirmar tu dirección. Los consejos y novedades siguen desactivados salvo que los actives.",
+      "limelightLink": "Tu página de Limelight"
+    },
+    "limelightAgent": {
+      "subject": "Solicitud de Limelight",
+      "intro": "Tu solicitud de Limelight ha llegado (referencia {reference}). Te responderemos aquí, en Mensajes, y por correo electrónico.",
+      "need": "Lo que pediste: {need}",
+      "call": "Pediste que te llamemos.",
+      "portfolio": "El portafolio que compartiste: {url}"
     }
   },
   "unsubscribe": {

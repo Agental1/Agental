@@ -457,6 +457,16 @@
         "tokens": "토큰",
         "cost": "비용",
         "column": "비용"
+      },
+      "reasons": {
+        "costCeiling": "비용 한도 도달",
+        "timedOut": "시간 초과",
+        "providerError": "제공업체 오류",
+        "noResults": "소스에서 결과 없음",
+        "ineligible": "대상 아님",
+        "noProfile": "프로필 없음",
+        "canceled": "취소됨",
+        "unknown": "기타"
       }
     },
     "accounts": {
@@ -946,7 +956,26 @@
         "confirm": "확인합니다: 대기 중인 검색이 시작되며, 검색마다 표시된 한도 안에서 비용이 듭니다.",
         "needConfirm": "검색 실행을 시작하려면 확인란을 선택하세요.",
         "turnOn": "켜기",
-        "turnOff": "끄기"
+        "turnOff": "끄기",
+        "isListed": "목록의 계정만, {since}부터.",
+        "modes": {
+          "off": "끄기",
+          "allowlist": "목록의 계정만",
+          "on": "켜기"
+        },
+        "modeHints": {
+          "off": "검색은 대기열에서 기다립니다. n8n으로 아무것도 보내지 않으며 비용도 들지 않습니다.",
+          "allowlist": "아래 목록에 있는 계정의 검색만 시작됩니다. 목록의 계정은 테스트 모드에서도 실행되며, 다른 모든 확인은 그대로 적용됩니다.",
+          "on": "대상이 되는 모든 검색이 각 요금제의 슬롯 안에서 시작됩니다. 테스트 모드에서는 여전히 Test 계정(과 목록의 계정)만 실행됩니다."
+        },
+        "save": "저장",
+        "allowlistTitle": "목록의 계정",
+        "allowlistLead": "\"목록의 계정만\"(및 테스트 모드)에서 검색이 실행되는 계정입니다. 한 줄에 이메일 하나. 저장된 sha256 항목은 숨겨집니다.",
+        "hidden": "{count, plural, other {저장된 주소 #개(숨김)}}",
+        "none": "표시할 주소가 없습니다.",
+        "remove": "삭제",
+        "add": "주소 추가(한 줄에 하나)",
+        "addButton": "추가"
       },
       "access": {
         "title": "AI 검색을 이용할 수 있는 대상",
@@ -1227,7 +1256,15 @@
         "'메시지'의 AI 에이전트가 질문에 답하고, Agental 팀도 함께 있어요."
       ],
       "welcomeCta": "대시보드 열기",
-      "welcomeWhy": "주소를 확인한 뒤 이 이메일을 한 번만 받아요. 팁과 소식은 직접 켜지 않는 한 꺼져 있어요."
+      "welcomeWhy": "주소를 확인한 뒤 이 이메일을 한 번만 받아요. 팁과 소식은 직접 켜지 않는 한 꺼져 있어요.",
+      "limelightLink": "내 Limelight 페이지"
+    },
+    "limelightAgent": {
+      "subject": "Limelight 요청",
+      "intro": "Limelight 요청이 접수되었습니다(참조 번호 {reference}). 메시지와 이메일로 안내해 드리겠습니다.",
+      "need": "요청하신 내용: {need}",
+      "call": "전화 연락을 요청하셨습니다.",
+      "portfolio": "공유해 주신 포트폴리오: {url}"
     }
   },
   "unsubscribe": {

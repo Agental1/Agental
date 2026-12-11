@@ -24,6 +24,11 @@ export interface FoundRole {
   videos: string[];
   sourceUrl: string | null;
   sourceHost: string | null;
+  /** Round 13: match score (0 to 100), why it fits, the deadline, a short briefing. */
+  score: number | null;
+  reasons: string[];
+  deadline: string | null;
+  briefing: string | null;
 }
 
 /**
@@ -79,16 +84,22 @@ export function FoundRoleCard({ role }: { role: FoundRole }) {
     [t("role"), role.role],
     [t("project"), [role.project, role.production].filter(Boolean).join(" · ") || null],
     [t("dates"), role.dates],
+    [t("deadline"), role.deadline],
     [t("location"), role.location],
     [t("pay"), role.pay],
   ];
 
   return (
     <li className="rounded-sedan-xl border border-border bg-surface p-5">
-      <h3 className="font-display text-lg font-medium">
-        {role.role ? `${role.role} · ` : ""}
-        {role.project}
-      </h3>
+      <div className="flex flex-wrap items-start justify-between gap-2">
+        <h3 className="font-display text-lg font-medium">
+          {role.role ? `${role.role} · ` : ""}
+          {role.project}
+        </h3>
+        {role.score !== null && (
+          <span className="rounded-full bg-accent-soft px-3 py-1 text-sm font-bold tabular-nums">{t("score", { score: role.score })}</span>
+        )}
+      </div>
 
       <dl className="mt-4 grid gap-x-6 gap-y-2 text-sm sm:grid-cols-2">
         {rows.map(([label, value]) => (
@@ -113,6 +124,22 @@ export function FoundRoleCard({ role }: { role: FoundRole }) {
       </Button>
       {details && (
         <div id={`role-details-${role.id}`}>
+          {role.reasons.length > 0 && (
+            <div className="mt-4 text-sm">
+              <p className="text-fg-muted">{t("whyItFits")}</p>
+              <ul className="mt-1 list-disc space-y-0.5 pl-5">
+                {role.reasons.map((r, i) => (
+                  <li key={i}>{r}</li>
+                ))}
+              </ul>
+            </div>
+          )}
+          {role.briefing && (
+            <div className="mt-4 text-sm">
+              <p className="font-bold">{t("briefing")}</p>
+              <p className="mt-1 whitespace-pre-wrap text-fg-muted">{role.briefing}</p>
+            </div>
+          )}
           <div className="mt-4 text-sm">
             <p className="text-fg-muted">{t("toSend")}</p>
             {role.questions.length === 0 && role.videos.length === 0 ? (

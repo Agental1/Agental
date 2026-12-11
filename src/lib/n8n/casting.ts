@@ -11,6 +11,9 @@ import { FIRST_AUTO_KEY, PERIOD_DAYS, busySlots, searchPaceFor, type SearchPace 
 import { PlanB2C } from "@/domain/enums";
 import { workflowMode, type WorkflowMode } from "@/domain/workflow/eligibility";
 import type { ProfileFacts } from "@/domain/workflow/profile";
+import { isHashedEntry } from "@/domain/onboarding-chat-switch";
+import type { RunSetting } from "@/domain/search-run-switch";
+import { enqueueDealPending } from "@/lib/n8n/deals";
 
 /**
  * The link between the app and the n8n "Beta V2" casting workflow (round 7,
@@ -108,6 +111,13 @@ export function searchCostCeilingUsd(env: Record<string, string | undefined> = p
   return Number.isFinite(n) && n > 0 && n <= 20 ? n : DEFAULT_SEARCH_COST_CEILING_USD;
 }
 
+/** Round 13: the most roles one completion keeps (sent to n8n as `limits.maxRoles`). */
+export const MAX_ROLES = 8;
+export const MAX_REASONS = 6;
+export const MAX_BRIEFING = 1500;
+/** What a claim with no completion after CLAIM_TTL_MS is marked with (a late completion is still taken). */
+export const TIMEOUT_ERROR = "timed out";
+
 /** A claim older than this never got its completion (crash, missing result). */
 export const CLAIM_TTL_MS = 30 * 60 * 1000;
 const TX = { timeout: 20_000, maxWait: 10_000 };
@@ -152,15 +162,24 @@ export async function queueScheduledSearches(now: Date, mode: WorkflowMode): Pro
  */
 export async function claimCastingJobs(
   input: { limit: number; executionId: string },
-  opts: { now?: Date; mode?: WorkflowMode } = {}
+  /**
+   * run: the "Run searches" setting (round 13). Absent: on, no list. The route
+   * never calls this while it is off.
+   */
+  opts: { now?: Date; mode?: WorkflowMode; run?: Pick<RunSetting, "mode" | "allowlist"> } = {}
 ): Promise<{ jobs: CastingJob[]; canceled: number }> {
   const now = opts.now ?? new Date();
   const mode = opts.mode ?? workflowMode();
+  const run = opts.run ?? { mode: "on" as const, allowlist: [] };
+  if (run.mode === "off") return { jobs: [], canceled: 0 };
+  const listedOnly = run.mode === "allowlist";
   return prisma.$transaction(async (tx) => {
+    // Round 13: the accounts on the "Run searches" list (plain or hashed entries).
+    const listed = await listedUserIds(tx, run.allowlist);
     // Claims that never completed: fail them, which gives the search back.
     await tx.roleSearchRequest.updateMany({
       where: { status: "running", startedAt: { lt: new Date(now.getTime() - CLAIM_TTL_MS) } },
-      data: { status: "failed", completedAt: now, error: "timed out" },
+      data: { status: "failed", completedAt: now, error: TIMEOUT_ERROR },
     });
     const held = await tx.roleSearchRequest.findMany({
       where: { status: "running", claimedBy: input.executionId },
@@ -184,7 +203,11 @@ export async function claimCastingJobs(
                   -- Round 11.1: in test mode only Test accounts run; a real
                   -- performer's search stays queued (never canceled) until live.
                   -- Spam, revoked and other ineligible rows are still canceled below.
-                  AND (${mode === "live"}::boolean OR "userId" NOT IN (SELECT id FROM "public"."User" WHERE "accountStatus" IN ('UNREVIEWED', 'APPROVED')))
+                  AND (${mode === "live"}::boolean OR "userId" NOT IN (SELECT id FROM "public"."User" WHERE "accountStatus" IN ('UNREVIEWED', 'APPROVED'))
+                       -- Round 13: a listed real account runs in test mode too.
+                       OR "userId" = ANY(${listed}::text[]))
+                  -- Round 13: "listed accounts only" hands out nobody else's search.
+                  AND (NOT ${listedOnly}::boolean OR "userId" = ANY(${listed}::text[]))
               ) ranked
               WHERE rn <= ${MAX_SLOTS}
             )
@@ -233,7 +256,10 @@ export async function claimCastingJobs(
       const profile = await tx.artistProfile.findUnique({ where: { userId: row.userId }, select: { id: true } });
       // The first automatic search is its own consent record (it stamps no click).
       const firstAuto = row.clientKey === FIRST_AUTO_KEY;
-      const loaded = profile ? await loadProfileFacts(tx, [profile.id], now, mode, { firstAuto }) : { profiles: [] };
+      // Round 13: a listed account is read as "all verified" (a real account runs
+      // in test mode); every other check is unchanged. Live ignores `access`.
+      const access = listed.includes(row.userId) ? ("all_verified" as const) : undefined;
+      const loaded = profile ? await loadProfileFacts(tx, [profile.id], now, mode, { firstAuto, access }) : { profiles: [] };
       const facts = loaded.profiles[0];
       if (!facts && firstAuto) {
         // Round 10: a first automatic search keeps its place (its key is unique,
@@ -265,9 +291,28 @@ export async function claimCastingJobs(
   }, TX);
 }
 
+/**
+ * The user ids behind the "Run searches" list. Plain entries match the stored
+ * (lowercased) email; `sha256:` entries match the hash of it, computed by
+ * Postgres, so the address itself never has to be written anywhere.
+ */
+export async function listedUserIds(tx: Tx, allowlist: readonly string[]): Promise<string[]> {
+  const plain = allowlist.filter((e) => !isHashedEntry(e));
+  const hashes = allowlist.filter(isHashedEntry).map((e) => e.slice("sha256:".length));
+  if (plain.length === 0 && hashes.length === 0) return [];
+  const rows = await tx.$queryRaw<{ id: string }[]>`
+    SELECT id FROM "public"."User"
+    WHERE "deletedAt" IS NULL AND email IS NOT NULL
+      AND (lower(trim(email)) = ANY(${plain}::text[])
+           OR encode(sha256(convert_to(lower(trim(email)), 'UTF8')), 'hex') = ANY(${hashes}::text[]))`;
+  return rows.map((r) => r.id).sort();
+}
+
 // ------------------------------------------------------------- completion
 
 const text = (max: number) => z.string().trim().max(max);
+/** Optional display text from the workflow: an over-length value is cut, anything else is null. One long field never drops a role. */
+const cut = (max: number) => z.unknown().optional().transform((v) => (typeof v === "string" && v.trim() ? v.trim().slice(0, max) : null));
 const httpsUrl = z
   .string()
   .trim()
@@ -294,24 +339,30 @@ export const RankedRole = z.object({
   project: text(200).min(1),
   role: text(200).min(1),
   sourceUrl: httpsUrl,
-  city: text(120).nullish(),
+  city: cut(120),
   remote: z.boolean().nullish(),
-  deadline: text(40).nullish(),
-  category: text(80).nullish(),
-  score: z.number().min(0).max(1000).nullish(),
-  reasons: z.array(text(200)).max(10).catch([]),
-  review: z.array(text(300)).max(20).catch([]),
+  /** Round 13: "2027-01-05" (shown as a date) or a short text such as "Rolling"; anything else dropped. */
+  deadline: text(80).nullish().catch(null),
+  category: cut(80),
+  /** Round 13: the match score, 0 to 100 (rounded). Out of range: dropped, the role kept. */
+  score: z.number().min(0).max(100).nullish().catch(null),
+  /** Round 13: why it fits, at most 6 (more are cut), each at most 200 characters; bad items dropped. */
+  reasons: z.array(z.unknown()).catch([]).transform((a) => a.flatMap((x) => (typeof x === "string" && x.trim() ? [x.trim().slice(0, 200)] : [])).slice(0, MAX_REASONS)),
+  /** Round 13: a short briefing for this performer, at most 1500 characters (longer is cut). */
+  briefing: z.unknown().optional().transform((v) => (typeof v === "string" && v.trim() ? v.trim().slice(0, MAX_BRIEFING) : null)),
+  review: z.array(z.unknown()).catch([]).transform((a) => a.flatMap((x) => (typeof x === "string" && x.trim() ? [x.trim().slice(0, 300)] : [])).slice(0, 20)),
   draft: z
     .object({ subject: text(300), body: text(4000), route: text(80).nullish() })
-    .nullish(),
+    .nullish()
+    .catch(null),
   /**
    * Round 9: the full description for "Get more details". All optional: a
    * listing that does not say is shown without it.
    */
-  production: text(200).nullish(),
-  description: text(6000).nullish(),
-  startsOn: text(40).nullish(),
-  endsOn: text(40).nullish(),
+  production: cut(200),
+  description: cut(6000),
+  startsOn: cut(40),
+  endsOn: cut(40),
   pay: z
     .object({
       paid: z.boolean().nullish(),
@@ -320,7 +371,7 @@ export const RankedRole = z.object({
     })
     .nullish()
     .catch(null),
-  union: text(80).nullish(),
+  union: cut(80),
   /** What the role asks applicants to send (round 7b): questions and videos. */
   submission: z
     .object({
@@ -346,7 +397,7 @@ export const UsageInput = z.object({
 const ResultInput = z.object({
   requestId: z.string().trim().min(1).max(64),
   status: text(60).min(1),
-  roles: z.array(z.unknown()).catch([]).transform((a) => a.slice(0, 8)),
+  roles: z.array(z.unknown()).catch([]).transform((a) => a.slice(0, MAX_ROLES)),
   // One bad entry never drops the others; at most one row per provider is kept.
   usage: z
     .array(z.unknown())
@@ -391,9 +442,10 @@ async function completeOne(
   now: Date
 ): Promise<{ requestId: string; outcome: CompleteOutcome; drafts?: number }> {
   const requestId = r.requestId;
-  return prisma.$transaction(async (tx) => {
-    const [row] = await tx.$queryRaw<{ id: string; userId: string; status: string; claimedBy: string | null }[]>`
-      SELECT id, "userId", status, "claimedBy" FROM "public"."role_search_requests"
+  const pendingDeals: { dealId: string; profileId: string }[] = [];
+  const out = await prisma.$transaction(async (tx) => {
+    const [row] = await tx.$queryRaw<{ id: string; userId: string; status: string; claimedBy: string | null; error: string | null }[]>`
+      SELECT id, "userId", status, "claimedBy", error FROM "public"."role_search_requests"
       WHERE id = ${requestId} FOR UPDATE`;
     if (!row) return { requestId, outcome: "unknown_request" as const };
     // Round 9: what this search cost, whatever its outcome (a failed or timed-out
@@ -402,8 +454,13 @@ async function completeOne(
     const spent = row.claimedBy === executionId ? await recordUsage(tx, requestId, r.usage) : { costMicroUsd: 0, requests: 0 };
     const ceilingMicro = Math.round(searchCostCeilingUsd() * 1_000_000);
     if (spent.costMicroUsd > ceilingMicro) await flagOverCeiling(tx, requestId, spent.costMicroUsd, ceilingMicro, now);
-    if (["done", "failed", "canceled"].includes(row.status)) return { requestId, outcome: "already_recorded" as const };
-    if (row.status !== "running" || row.claimedBy !== executionId) return { requestId, outcome: "not_claimed" as const };
+    // Round 13: a completion that arrives after the 30-minute timeout, from the
+    // execution that claimed the search, is still recorded (roles and usage).
+    // Only the timeout's own mark reopens it: once recorded, a retry gets
+    // already_recorded, as for any other completion.
+    const late = row.status === "failed" && row.error === TIMEOUT_ERROR && row.claimedBy === executionId;
+    if (["done", "failed", "canceled"].includes(row.status) && !late) return { requestId, outcome: "already_recorded" as const };
+    if (!late && (row.status !== "running" || row.claimedBy !== executionId)) return { requestId, outcome: "not_claimed" as const };
     if (r.status === "cost_ceiling") {
       await tx.roleSearchRequest.update({
         where: { id: requestId },
@@ -422,7 +479,7 @@ async function completeOne(
     if (r.status !== "completed" && r.status !== "no_verified_matches") {
       await tx.roleSearchRequest.update({
         where: { id: requestId },
-        data: { status: "failed", completedAt: now, error: r.status.replace(/[^a-z0-9_ -]/gi, "").slice(0, 80) || "failed" },
+        data: { status: "failed", completedAt: now, error: failureError(r.status) },
       });
       return { requestId, outcome: "failed" as const };
     }
@@ -442,8 +499,12 @@ async function completeOne(
         const dedupeKey = `n8n:${dedupe(role.sourceUrl + "|" + role.roleKey)}`;
         // ON CONFLICT DO NOTHING: two completions for the same role cannot
         // abort each other. The shared brief keeps no performer's draft.
-        const { draft: _personal, ...listing } = role;
+        // Round 13: score, reasons and briefing are about this performer too.
+        const { draft: _personal, briefing: _briefing, score: _score, reasons: _reasons, ...listing } = role;
         void _personal;
+        void _briefing;
+        void _score;
+        void _reasons;
         await tx.brief.createMany({
           data: [
             {
@@ -461,6 +522,8 @@ async function completeOne(
               paid: role.pay?.paid ?? (role.pay?.rateUsd ? true : null),
               rateCents: role.pay?.rateUsd != null ? Math.round(role.pay.rateUsd * 100) : null,
               unionStatus: role.union ?? null,
+              deadline: dayOrNull(role.deadline),
+              deadlineText: role.deadline ?? null,
               raw: JSON.stringify(listing).slice(0, 20000),
               submission: JSON.stringify(role.submission ?? {}),
             },
@@ -480,6 +543,11 @@ async function completeOne(
             data: { submission: JSON.stringify(role.submission) },
           });
         }
+        // Round 13: a role first seen without its deadline gets it once.
+        if (role.deadline) {
+          await tx.brief.updateMany({ where: { id: brief.id, deadlineText: null }, data: { deadline: dayOrNull(role.deadline), deadlineText: role.deadline } });
+        }
+        // The n8n draft {subject, body} is for the Agental team (ApplicationDraft.note).
         const note = role.draft ? `${role.draft.subject}\n\n${role.draft.body}` : null;
         const existing = await tx.applicationDraft.findUnique({
           where: { profileId_briefId: { profileId: profile.id, briefId: brief.id } },
@@ -487,15 +555,19 @@ async function completeOne(
         });
         if (!existing) {
           // A draft the performer reviews. Nothing is sent or submitted.
-          await tx.applicationDraft.create({
+          const created = await tx.applicationDraft.create({
             data: {
               profileId: profile.id,
               briefId: brief.id,
               status: "DRAFT",
               note,
+              matchScore: role.score != null ? Math.round(role.score) : null,
+              matchReasons: JSON.stringify(role.reasons),
+              briefing: role.briefing,
               idempotencyKey: `n8n:${requestId}:${brief.id}`,
             },
           });
+          pendingDeals.push({ dealId: created.id, profileId: profile.id });
           drafts += 1;
         }
       }
@@ -517,9 +589,45 @@ async function completeOne(
         finishedAt: now,
       },
     });
-    await tx.roleSearchRequest.update({ where: { id: requestId }, data: { status: "done", completedAt: now } });
+    // Round 13: one "roles found" notification per search that found a role
+    // (the bell and the daily digest read it). Drafts from n8n no longer notify
+    // one by one (migration 20270110000000_round13_search_pipeline).
+    if (roles.length > 0) await notifyRolesFound(tx, row.userId, requestId, roles, now);
+    // A late completion clears the timeout mark: the search did finish.
+    await tx.roleSearchRequest.update({ where: { id: requestId }, data: { status: "done", completedAt: now, error: null } });
     return { requestId, outcome: roles.length ? ("done" as const) : ("no_matches" as const), drafts };
   }, TX);
+  // Round 13: each new role is a pending deal for the deals webhook (off unless configured; never throws).
+  for (const deal of pendingDeals) await enqueueDealPending(deal);
+  return out;
+}
+
+/**
+ * The short reason stored for a failed search: the workflow's status, letters,
+ * digits, spaces, dashes and underscores only. Never the timeout's own mark,
+ * which would let the completion be taken a second time.
+ */
+function failureError(status: string): string {
+  const v = status.replace(/[^a-z0-9_ -]/gi, "").slice(0, 80).trim() || "failed";
+  return v.toLowerCase() === TIMEOUT_ERROR ? "workflow timed out" : v;
+}
+
+/** One ROLE_FOUND per search, never twice (the row lock and this check). Titles in English for staff; the bell translates by kind. */
+async function notifyRolesFound(tx: Tx, userId: string, requestId: string, roles: RankedRole[], now: Date): Promise<void> {
+  const marker = `"search":${JSON.stringify(requestId)}`;
+  const already = await tx.notification.count({ where: { userId, kind: "ROLE_FOUND", payload: { contains: marker } } });
+  if (already > 0) return;
+  const names = roles.slice(0, MAX_ROLES).map((x) => `${x.role} · ${x.project}`.slice(0, 160));
+  await tx.notification.create({
+    data: {
+      userId,
+      kind: "ROLE_FOUND",
+      title: roles.length === 1 ? "New role found" : `${roles.length} new roles found`,
+      body: names.join(", ").slice(0, 500),
+      link: "/talents/app/candidatures",
+      payload: JSON.stringify({ search: requestId, count: roles.length, role: names[0], roles: names, at: now.toISOString() }),
+    },
+  });
 }
 
 /** "2026-12-01" (or a full ISO date) as a date at midnight UTC; anything else null. */

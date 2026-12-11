@@ -1,7 +1,34 @@
 # Handoff for the next model or person
 
-Updated 2026-11-26 (read "Round 12" first, then "Round 11 and 11.1"). Older notes: "Round 9" below, the Round 9 carryover, then "Round 7b" for
+Updated 2026-12-10 (read "Round 13, where I am" first, then "Round 12", then "Round 11 and 11.1"). Older notes: "Round 9" below, the Round 9 carryover, then "Round 7b" for
 the details behind each line, `docs/STATUS.md` and `docs/RELEASES.md`.
+
+## Round 13, where I am (2026-12-10, written at the Fable to Opus switch)
+
+Brief: `Agental_Cowork_Round13_Prompt.md` (Desktop). Plan and the real state of each link: `docs/ROUND13_PLAN.md`. Before round 13: Version 79 (tag `before-round-13`). Nothing from round 13 is live yet: no deploy has been possible (see blocker 1).
+
+**Blockers, both with Jérôme**
+1. The Vercel CLI on the Mac is signed in to another account (since 2026-12-10 16:01). He runs `.tools/bin/vercel login` (parent folder) and picks the contact@agental.co account.
+2. Then he runs `.tools/bin/agental-link-secrets.sh`: it creates `N8N_SHARED_SECRET` in Vercel (Preview and Production), the n8n credentials "Agental app (staging)" and "Agental app (production)" (Custom Auth; staging also carries a Vercel protection bypass), and "Agental research webhook (tests)" whose secret is kept in `~/.config/agental/research-webhook.env` for test searches. It displays nothing.
+
+**Groups**
+- Group 1, app side: built, on branch `r13-g1` (pushed, no pull request yet). "Run searches" has three positions (off, listed accounts only, on); late completions are kept; score, reasons, deadline and briefing are stored and shown; one "roles found" notice per search; failed and canceled searches shown to the performer in plain words; a test guard refuses a non-local database; deals posts (`deals/pending`, `deals/decision`) and the Limelight agent message and email link are built and off until their variables are set (`N8N_DEALS_WEBHOOK_BASE`, `N8N_DEALS_TOKEN`, `LIMELIGHT_AGENT_MESSAGES=1`, `LIMELIGHT_EMAIL_LINK=1`). Additive migration `20270110000000_round13_search_pipeline` (it also replaces the draft notification trigger so n8n drafts notify once per search). Not done: full test suite, Preview test with `tester-talent`, deploy. One test fails locally and failed before the change (`tests/api/n8n-casting.test.ts`, scheduled search per window): look at leftover rows in the local database first.
+- Group 1, n8n side: workflow "Agental Beta V2" created in n8n (id `3DiWK7VGI1Ck7exB`, 52 nodes, inactive, casting only, one search at a time, ceiling guard, briefings and drafts). Source and rebuild: `n8n/r13/` in the parent folder (`build.mjs`, `check.mjs`, `upload.mjs staging|production`, `NOTES.md`). It has no app credential until blocker 2 is done; run `node upload.mjs staging` again after it. An Opus review of the workflow was running at the switch; apply its fixes with `build.mjs`, then `upload.mjs`.
+- Group 2: the answer router is being built on branch `r13-g2` (worktree `../Agental-r13-g2`, migration `20270112000000_round13_answer_router`). After it lands: `copy-haiku` writes the rest of `docs/ANSWERS.md`, then the 30-question test.
+- Groups 3 and 4: not started.
+
+**Exact next steps**
+1. Read the reports of the two running agents (workflow review, router). Merge `r13-g2` after `r13-g1` (schema and message files will conflict lightly).
+2. Local end to end before any deploy: dev server on the local database with a throwaway local `N8N_SHARED_SECRET`, `tester-talent` clicks the green button, a script plays n8n (claim, then complete with two roles carrying score, reasons, briefing), one role accepted, one declined.
+3. When the blockers are lifted: preview deploy of `r13-g1`, `vercel alias set` to `agental-staging-agentalco.vercel.app`, `upload.mjs staging`, activate "Agental Beta V2", three fictional performers through the research webhook, then the Preview test, then merge and `vercel deploy --prod` (Version 80, tag `round-13-group-1`).
+
+**In n8n right now**: nothing active. "Agental Beta V2 - Direct Replies" is unchanged (backup `n8n/backups/beta-v2-direct-replies-2026-12-10.json`); the email-only version waits in `n8n/r13/direct-replies-email-only.json`, not uploaded.
+
+**Open questions for Jérôme**
+- Per-search ceiling: worst case is about $0.07 a search, typical about $0.01. Proposal: lower the ceiling from $0.50 to $0.15 (`SEARCH_COST_CEILING_USD`). The code still says $0.50.
+- Limelight "requests": in the code a Limelight request is the performer's own request for a site. The agent message says "Your Limelight request arrived". Say if a visitor contact form was meant.
+- Round 12.1 group 3 (chat changes, voice notes) is still parked on local branches `r121-g3a` and `r121-g3b`.
+- 67 screenshot files deleted locally on 2026-11-28 (disk cleanup) are left uncommitted in the main checkout.
 
 ## Round 12 (2026-11-26): start here
 
