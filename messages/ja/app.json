@@ -175,7 +175,8 @@
     "genderRequired": "性別を選んでください。",
     "onboardingIncomplete": "まだ終わっていないステップがあります。完了してから続けてください。",
     "emailSame": "これはすでにあなたのメールアドレスです。",
-    "privacyRequired": "プライバシーポリシーに同意するには、チェックを入れてください。"
+    "privacyRequired": "プライバシーポリシーに同意するには、チェックを入れてください。",
+    "answerNeedsEdit": "保存する前に回答を編集してください。AI の下書きはそのままでは保存されません。"
   },
   "auth": {
     "name": "名前",
@@ -277,7 +278,8 @@
       "controls": "コントロール",
       "replies": "承認待ちの返信",
       "ai": "AI アカウント",
-      "cookies": "Cookie"
+      "cookies": "Cookie",
+      "answers": "回答"
     },
     "stats": {
       "artists": "アーティスト",
@@ -1100,6 +1102,47 @@
       "privacyYes": "同意済み",
       "privacyNo": "未同意",
       "privacySummary": "プライバシーポリシー：{total} 件中 {accepted} 件のアカウントが同意（現行バージョン {version} は {current} 件）。未同意の人を表示"
+    },
+    "answers": {
+      "title": "回答",
+      "subtitle": "過去 {days} 日間の AI エージェントの回答方法：レベル 1 はスクリプト、レベル 2 は AI、レベル 3 は担当者。スクリプトはチーム（下記）と docs/ANSWERS.md（{files} 件）から取得します。",
+      "level1": "レベル 1：スクリプト",
+      "level2": "レベル 2：AI",
+      "level3": "レベル 3：担当者",
+      "share": "回答の {percent}%",
+      "topTitle": "AI または担当者が必要だった質問",
+      "topNote": "質問の文面でまとめています。質問者は表示されず、メールアドレス、リンク、番号は伏せられます。",
+      "none": "まだありません。",
+      "turnIntoScript": "スクリプトにする",
+      "scriptsTitle": "チームのスクリプト",
+      "scriptsNote": "有効なスクリプトは docs/ANSWERS.md より先に試されます。ファイルの項目と同じ id のスクリプトはその項目を置き換えます。",
+      "newScript": "新しいスクリプト",
+      "noScripts": "チームのスクリプトはまだありません。",
+      "edit": "編集",
+      "turnOff": "無効にする",
+      "turnOn": "有効にする",
+      "active": "有効",
+      "inactive": "無効",
+      "fieldId": "Id（talent-... または casting-...）",
+      "fieldAudience": "対象",
+      "audienceTalent": "タレント",
+      "audienceCasting": "キャスティング",
+      "fieldTriggers": "トリガー（1 行に 1 つ）",
+      "fieldAnswer": "回答",
+      "answerHint": "トークン：{tokens}。数字はトークンのみで、エムダッシュは使いません。",
+      "fieldLink": "リンク（ページキーまたはパス）",
+      "save": "スクリプトを保存",
+      "editFirst": "先に回答を編集してください。",
+      "saved": "保存しました。",
+      "cols": {
+        "question": "質問",
+        "count": "回数",
+        "level": "レベル",
+        "lastSeen": "最終日",
+        "id": "Id",
+        "answer": "回答",
+        "status": "状態"
+      }
     }
   },
   "matchReasons": {

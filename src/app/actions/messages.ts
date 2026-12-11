@@ -138,6 +138,8 @@ async function replyAsAssistant(input: {
       body: answer.text,
       // One answer per performer message, even if this runs twice.
       clientKey: `agent-${input.messageId}`,
+      // Round 13: how it was answered (1 scripted, 2 AI, 3 a person), for Admin > Answers.
+      answer: { level: answer.level, scriptId: answer.scriptId, reason: answer.reason },
     });
   } catch (error) {
     console.error("[assistant] no answer, handed to the team", error instanceof Error ? error.name : "error");

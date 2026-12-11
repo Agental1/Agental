@@ -166,6 +166,8 @@ export async function postMessage(
     fromAgent?: boolean;
     topic?: string | null;
     now?: Date;
+    /** Round 13: the answer router's level, script and reason (agent replies only). */
+    answer?: { level: number; scriptId: string | null; reason: string };
   }
 ): Promise<PostedMessage | null> {
   const now = input.now ?? new Date();
@@ -180,6 +182,9 @@ export async function postMessage(
         body: input.body,
         clientKey: input.clientKey,
         createdAt: now,
+        ...(input.answer
+          ? { answerLevel: input.answer.level, answerScriptId: input.answer.scriptId?.slice(0, 100) ?? null, answerReason: input.answer.reason.slice(0, 60) }
+          : {}),
       },
       select: { id: true, createdAt: true },
     });

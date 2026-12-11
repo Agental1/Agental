@@ -602,8 +602,15 @@ model Message {
   thread Thread @relation(fields: [threadId], references: [id], onDelete: Cascade)
   sender User?  @relation(fields: [senderId], references: [id], onDelete: SetNull)
 
+  // Round 13 (answer router), on the agent's replies only: 1 scripted, 2 AI, 3 a person;
+  // the script used or referenced; why (docs/ASSISTANT.md, "Answer router").
+  answerLevel    Int?
+  answerScriptId String?
+  answerReason   String?
+
   @@unique([threadId, clientKey])
   @@index([threadId, createdAt])
+  @@index([answerLevel, createdAt])
   @@schema("public")
 }
 
@@ -1423,5 +1430,22 @@ model SmsLog {
   createdAt  DateTime @default(now())
 
   @@index([createdAt])
+  @@schema("public")
+}
+
+// Round 13, group 2: scripted answers written by staff in Admin > Answers. The
+// router reads the active ones before the scripts of docs/ANSWERS.md.
+model AnswerScript {
+  id        String   @id
+  audience  String // talent | casting
+  triggers  Json     @default("[]") // string[]
+  answer    String
+  link      String?
+  active    Boolean  @default(true)
+  createdBy String?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @default(now()) @updatedAt
+
+  @@index([audience, active])
   @@schema("public")
 }

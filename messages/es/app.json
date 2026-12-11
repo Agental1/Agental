@@ -175,7 +175,8 @@
     "genderRequired": "Elige tu género.",
     "onboardingIncomplete": "Todavía falta un paso. Complétalo y continúa.",
     "emailSame": "Ese ya es tu correo electrónico.",
-    "privacyRequired": "Marca la casilla para aceptar la Política de privacidad."
+    "privacyRequired": "Marca la casilla para aceptar la Política de privacidad.",
+    "answerNeedsEdit": "Edita la respuesta antes de guardar: el borrador de la IA nunca se guarda tal cual."
   },
   "auth": {
     "name": "Nombre",
@@ -277,7 +278,8 @@
       "controls": "Controles",
       "replies": "Respuestas por aprobar",
       "ai": "Cuentas de IA",
-      "cookies": "Cookies"
+      "cookies": "Cookies",
+      "answers": "Respuestas"
     },
     "stats": {
       "artists": "Artistas",
@@ -1100,6 +1102,47 @@
       "privacyYes": "Aceptada",
       "privacyNo": "Aún no aceptada",
       "privacySummary": "Política de privacidad: {accepted} de {total} cuentas la aceptaron ({current} en la versión actual, {version}). Ver quiénes no"
+    },
+    "answers": {
+      "title": "Respuestas",
+      "subtitle": "Cómo respondió el agente de IA en los últimos {days} días: nivel 1 un guion, nivel 2 la IA, nivel 3 una persona. Los guiones vienen del equipo (abajo) y de docs/ANSWERS.md ({files} entradas).",
+      "level1": "Nivel 1: guion",
+      "level2": "Nivel 2: IA",
+      "level3": "Nivel 3: una persona",
+      "share": "{percent} % de las respuestas",
+      "topTitle": "Preguntas que necesitaron la IA o una persona",
+      "topNote": "Agrupadas por el texto de la pregunta. Nunca se muestra quién preguntó, y se ocultan correos, enlaces y números.",
+      "none": "Nada por ahora.",
+      "turnIntoScript": "Convertir en guion",
+      "scriptsTitle": "Guiones del equipo",
+      "scriptsNote": "Los guiones activos se prueban antes que los de docs/ANSWERS.md. Un guion con el mismo id que una entrada del archivo la reemplaza.",
+      "newScript": "Nuevo guion",
+      "noScripts": "Todavía no hay guiones del equipo.",
+      "edit": "Editar",
+      "turnOff": "Desactivar",
+      "turnOn": "Activar",
+      "active": "Activo",
+      "inactive": "Desactivado",
+      "fieldId": "Id (talent-... o casting-...)",
+      "fieldAudience": "Público",
+      "audienceTalent": "Talento",
+      "audienceCasting": "Casting",
+      "fieldTriggers": "Disparadores, uno por línea",
+      "fieldAnswer": "Respuesta",
+      "answerHint": "Tokens: {tokens}. Cifras solo con tokens, sin rayas.",
+      "fieldLink": "Enlace (una clave de página o una ruta)",
+      "save": "Guardar el guion",
+      "editFirst": "Edita primero la respuesta.",
+      "saved": "Guardado.",
+      "cols": {
+        "question": "Pregunta",
+        "count": "Veces",
+        "level": "Nivel",
+        "lastSeen": "Última vez",
+        "id": "Id",
+        "answer": "Respuesta",
+        "status": "Estado"
+      }
     }
   },
   "matchReasons": {

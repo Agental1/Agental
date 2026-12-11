@@ -90,11 +90,26 @@ export interface ModelAnswer {
   usage: { inputTokens: number; outputTokens: number };
 }
 
+/**
+ * Round 13 (answer router): the closest approved script, passed as reference
+ * text written by the Agental team. Trusted, unlike the performer's text.
+ */
+export function referenceBlock(reference: { text: string; tone?: string } | undefined): string {
+  if (!reference?.text.trim()) return "";
+  return (
+    `\n\nAPPROVED REFERENCE (written by the Agental team; rely on it for facts, adapt it to the question, never contradict it${
+      reference.tone ? `; tone: ${reference.tone.slice(0, 40)}` : ""
+    }):\n${reference.text.slice(0, 1500)}`
+  );
+}
+
 export async function askModel(input: {
   ctx: AssistantContext;
   question: string;
   history: { from: "performer" | "team" | "assistant"; body: string }[];
   signal?: AbortSignal;
+  /** Round 13: the closest approved script, if any. */
+  reference?: { text: string; tone?: string };
 }): Promise<ModelAnswer> {
   const client = new Anthropic();
   const transcript = input.history
@@ -106,7 +121,7 @@ export async function askModel(input: {
     {
       model: assistantModel(),
       max_tokens: MAX_REPLY_TOKENS,
-      system: systemPrompt(input.ctx),
+      system: systemPrompt(input.ctx) + referenceBlock(input.reference),
       output_config: { format: zodOutputFormat(Answer) },
       messages: [
         {
@@ -128,6 +143,40 @@ export async function askModel(input: {
   const parsed = Answer.safeParse(text && text.type === "text" ? JSON.parse(text.text) : null);
   if (!parsed.success || !parsed.data.reply.trim()) throw Object.assign(new Error("model_unusable"), { usage });
   return { reply: clip(parsed.data.reply.trim()), needsHuman: parsed.data.needs_human, usage };
+}
+
+const LANGUAGE: Record<string, string> = {
+  fr: "French", es: "Spanish", zh: "Simplified Chinese", it: "Italian", pt: "Portuguese", ja: "Japanese", ko: "Korean",
+};
+
+/**
+ * Round 13 (answer router): translate an approved script, nothing else. The
+ * performer's question is never sent here, only the team's own text.
+ */
+export async function translateApproved(input: { text: string; locale: string; tone?: string; signal?: AbortSignal }): Promise<ModelAnswer> {
+  const language = LANGUAGE[input.locale];
+  if (!language) throw new Error("unsupported_locale");
+  const client = new Anthropic();
+  const response = await client.messages.create(
+    {
+      model: assistantModel(),
+      max_tokens: MAX_REPLY_TOKENS,
+      system:
+        `Translate the text written by the Agental team into ${language}. Keep its meaning exactly: add nothing, remove nothing, ` +
+        `keep numbers, percentages, names and paths unchanged, plain text, no em dashes.` +
+        (input.tone ? ` Tone: ${input.tone.slice(0, 40)}.` : "") +
+        ` Put the translation in reply and set needs_human to false.`,
+      output_config: { format: zodOutputFormat(Answer) },
+      messages: [{ role: "user", content: input.text.slice(0, 1500) }],
+    },
+    { signal: input.signal, timeout: TIMEOUT_MS, maxRetries: 0 }
+  );
+  const usage = { inputTokens: response.usage?.input_tokens ?? 0, outputTokens: response.usage?.output_tokens ?? 0 };
+  if (response.stop_reason !== "end_turn") throw Object.assign(new Error("model_unusable"), { usage });
+  const text = response.content.find((b) => b.type === "text");
+  const parsed = Answer.safeParse(text && text.type === "text" ? JSON.parse(text.text) : null);
+  if (!parsed.success || !parsed.data.reply.trim()) throw Object.assign(new Error("model_unusable"), { usage });
+  return { reply: clip(parsed.data.reply.trim()), needsHuman: false, usage };
 }
 
 /** At most MAX_REPLY_CHARS, cut at a sentence when possible. */

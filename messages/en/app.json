@@ -175,7 +175,8 @@
     "genderRequired": "Choose your gender.",
     "onboardingIncomplete": "A step is still missing. Finish it, then continue.",
     "emailSame": "This is already your email address.",
-    "privacyRequired": "Please tick the box to accept the Privacy Policy."
+    "privacyRequired": "Please tick the box to accept the Privacy Policy.",
+    "answerNeedsEdit": "Edit the answer before saving: the AI's draft is never saved as it is."
   },
   "auth": {
     "name": "Name",
@@ -277,7 +278,8 @@
       "controls": "Controls",
       "replies": "Replies to approve",
       "ai": "AI accounts",
-      "cookies": "Cookies"
+      "cookies": "Cookies",
+      "answers": "Answers"
     },
     "stats": {
       "artists": "Artists",
@@ -1100,6 +1102,47 @@
       "privacyYes": "Accepted",
       "privacyNo": "Not accepted yet",
       "privacySummary": "Privacy Policy: {accepted} of {total} accounts accepted it ({current} on the current version, {version}). Show those who have not"
+    },
+    "answers": {
+      "title": "Answers",
+      "subtitle": "How the AI agent answered over the last {days} days: level 1 a script, level 2 the AI, level 3 a person. Scripts come from staff (below) and from docs/ANSWERS.md ({files} entries).",
+      "level1": "Level 1: script",
+      "level2": "Level 2: AI",
+      "level3": "Level 3: a person",
+      "share": "{percent}% of replies",
+      "topTitle": "Questions that needed the AI or a person",
+      "topNote": "Grouped by question text. Who asked is never shown, and email addresses, links and numbers are masked.",
+      "none": "Nothing yet.",
+      "turnIntoScript": "Turn into a script",
+      "scriptsTitle": "Staff scripts",
+      "scriptsNote": "Active scripts are tried before the ones in docs/ANSWERS.md. A script with the same id as a file entry replaces it.",
+      "newScript": "New script",
+      "noScripts": "No staff script yet.",
+      "edit": "Edit",
+      "turnOff": "Turn off",
+      "turnOn": "Turn on",
+      "active": "Active",
+      "inactive": "Off",
+      "fieldId": "Id (talent-... or casting-...)",
+      "fieldAudience": "Audience",
+      "audienceTalent": "Talent",
+      "audienceCasting": "Casting",
+      "fieldTriggers": "Triggers, one per line",
+      "fieldAnswer": "Answer",
+      "answerHint": "Tokens: {tokens}. Figures only through tokens, no em dashes.",
+      "fieldLink": "Link (a page key or a path)",
+      "save": "Save the script",
+      "editFirst": "Edit the answer first.",
+      "saved": "Saved.",
+      "cols": {
+        "question": "Question",
+        "count": "Times",
+        "level": "Level",
+        "lastSeen": "Last seen",
+        "id": "Id",
+        "answer": "Answer",
+        "status": "Status"
+      }
     }
   },
   "matchReasons": {

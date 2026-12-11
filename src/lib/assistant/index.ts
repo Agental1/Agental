@@ -17,7 +17,9 @@ import {
 } from "@/domain/assistant";
 import { buildAssistantContext } from "./context";
 import { prisma } from "@/lib/db";
-import { askModel, clip, assistantDailyLimit, assistantModelEnabled, assistantMonthlyBudgetUsd, HAIKU_PRICE, assistantModel } from "./model";
+import { askModel, clip, assistantDailyLimit, assistantModelEnabled, assistantMonthlyBudgetUsd, HAIKU_PRICE, assistantModel, translateApproved } from "./model";
+import { routeAnswer, type AnswerLevel, type AnswerTokenValues } from "@/lib/answers/router";
+import { activeStaffScripts } from "@/lib/answers/scripts";
 import { workflowMode } from "@/domain/workflow/eligibility";
 import { isPaused } from "@/lib/app-settings";
 
@@ -110,6 +112,38 @@ async function modelAllowedFor(userId: string): Promise<boolean> {
   return !["SPAM", "REVOKED"].includes(u.accountStatus);
 }
 
+/** Round 13: what the router may fill into a script, from the whitelisted context only. */
+export function tokenValuesOf(ctx: AssistantContext, planName: string, locale: string, now = new Date()): AnswerTokenValues {
+  const reset = ctx.searches?.resetInDays;
+  return {
+    name: ctx.name || null,
+    agentName: ctx.agent?.name ?? null,
+    planName,
+    searchesLeft: ctx.searches?.remaining ?? null,
+    searchesLimit: ctx.searches?.limit ?? null,
+    resetDate:
+      reset === null || reset === undefined
+        ? null
+        : new Intl.DateTimeFormat(locale, { month: "long", day: "numeric", timeZone: "UTC" }).format(new Date(now.getTime() + reset * 86_400_000)),
+    profilePercent: ctx.profile?.completeness ?? null,
+  };
+}
+
+export interface RoutedAnswer extends AssistantAnswer {
+  ctx: AssistantContext;
+  /** Round 13: 1 scripted, 2 AI (or the rules fallback), 3 a person. */
+  level: AnswerLevel;
+  scriptId: string | null;
+  reason: string;
+}
+
+const withLink = (text: string, link?: string) => (link ? `${text}\n${link}` : text);
+
+/**
+ * Round 13 (answer router, docs/ASSISTANT.md): a script first, the model when
+ * it is harder, a person when it matters. The n8n support path for Test
+ * accounts (staging) keeps its behaviour and only logs its level.
+ */
 export async function answerMessage(input: {
   userId: string;
   topic: MessageTopic;
@@ -118,7 +152,7 @@ export async function answerMessage(input: {
   history: { from: "performer" | "team" | "assistant"; body: string }[];
   /** The performer's message id: one n8n request per message. */
   requestId?: string;
-}): Promise<AssistantAnswer & { ctx: AssistantContext }> {
+}): Promise<RoutedAnswer> {
   const locale = toLocale(input.locale);
   const ctx = await buildAssistantContext(input.userId, input.topic, locale);
   const { s, raw, planNames } = assistantStrings(locale);
@@ -130,10 +164,30 @@ export async function answerMessage(input: {
     const n8n = await askN8nSupport({ requestId: input.requestId, question: input.question });
     if (n8n) {
       const text = n8n.handoff ? `${clip(n8n.text)}\n${raw.handoff}` : clip(n8n.text);
-      return { text, handoff: n8n.handoff, source: "model", ctx };
+      const level: AnswerLevel = n8n.handoff ? 3 : 2;
+      console.info(`[answers] level=${level} reason=n8n-support`);
+      return { text, handoff: n8n.handoff, source: "model", ctx, level, scriptId: null, reason: "n8n-support" };
     }
   }
 
+  const route = routeAnswer({
+    text: input.question,
+    audience: "talent",
+    locale,
+    context: tokenValuesOf(ctx, planName, locale),
+    dbScripts: await activeStaffScripts("talent"),
+  });
+  const scriptId = route.scriptId ?? null;
+
+  if (route.level === 3) {
+    const text = route.text ? withLink(route.text, route.link) : `${s.greeting(ctx.name)}\n${raw.handoff}`;
+    return { text, handoff: true, source: "rules", ctx, level: 3, scriptId, reason: route.reason };
+  }
+  if (route.level === 1 && route.text) {
+    return { text: withLink(route.text, route.link), handoff: false, source: "rules", ctx, level: 1, scriptId, reason: route.reason };
+  }
+
+  // Level 2: the model with the closest script as reference, or a translation of a confident script.
   let note: string | null = null;
   if (assistantModelEnabled() && (await modelAllowedFor(input.userId))) {
     // Caps (round 9): replies per performer per day by plan, and a monthly
@@ -142,16 +196,43 @@ export async function answerMessage(input: {
     else if ((await spentThisMonthMicro()) >= assistantMonthlyBudgetUsd() * 1e6) note = raw.limitMonth;
     else {
       try {
-        const res = await askModel({ ctx, question: input.question, history: input.history });
+        if (route.translate && route.text) {
+          const res = await translateApproved({ text: route.text, locale, tone: route.tone });
+          await recordReplyUsage(input.requestId, res.usage);
+          return { text: withLink(res.reply, route.link), handoff: false, source: "model", ctx, level: 2, scriptId, reason: "translated-script" };
+        }
+        const reference = route.text && route.scriptId ? { text: route.text, tone: route.tone } : undefined;
+        const res = await askModel({ ctx, question: input.question, history: input.history, reference });
         await recordReplyUsage(input.requestId, res.usage);
         const text = res.needsHuman ? `${res.reply}\n${raw.handoff}` : res.reply;
-        return { text, handoff: res.needsHuman, source: "model", ctx };
+        return {
+          text,
+          handoff: res.needsHuman,
+          source: "model",
+          ctx,
+          level: res.needsHuman ? 3 : 2,
+          scriptId,
+          reason: res.needsHuman ? "model-handoff" : `model:${route.reason}`,
+        };
       } catch (error) {
         await recordReplyUsage(input.requestId, (error as { usage?: { inputTokens: number; outputTokens: number } }).usage);
         console.error("[assistant] model failed, rules used", error instanceof Error ? error.name : "error");
       }
     }
   }
+  // No model, capped or failed. A confident script waiting for its translation
+  // is still the approved answer: it goes out in English rather than a guess.
+  if (route.translate && route.text) {
+    const text = withLink(note ? `${note}\n${route.text}` : route.text, route.link);
+    return { text, handoff: false, source: "rules", ctx, level: 1, scriptId, reason: "script-untranslated" };
+  }
   const rules = answerByRules(input.question, ctx, s, planName);
-  return { ...rules, text: note ? `${note}\n${rules.text}` : rules.text, ctx };
+  return {
+    ...rules,
+    text: note ? `${note}\n${rules.text}` : rules.text,
+    ctx,
+    level: rules.handoff ? 3 : 2,
+    scriptId: null,
+    reason: `rules:${note ? "capped" : route.reason}`,
+  };
 }
