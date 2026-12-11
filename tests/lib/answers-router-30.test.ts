@@ -38,21 +38,21 @@ export const ROWS: Row[] = [
   // Talent: plans and searches left
   { q: "How many searches do I have left?", audience: T, locale: "en", level: 1, script: "talent-searches-left" },
   { q: "Combien de recherches il me reste ce mois-ci ?", audience: T, locale: "fr", level: 1, script: "talent-searches-left" },
-  { q: "What's the difference between Basic and Pro?", audience: T, locale: "en", level: 1, waitsFor: "talent-plans" },
+  { q: "What's the difference between Basic and Pro?", audience: T, locale: "en", level: 1, script: "talent-plans" },
   // Talent: when a search runs
   { q: "When will my first search start?", audience: T, locale: "en", level: 1, script: "talent-when-search-runs" },
   // Talent: accept or decline
   { q: "How do I decline a role I don't like?", audience: T, locale: "en", level: 1, script: "talent-accept-decline" },
   { q: "Comment accepter un rôle ?", audience: T, locale: "fr", level: 1, script: "talent-accept-decline" },
   // Talent: representation and commission
-  { q: "What commission does Agental take on bookings?", audience: T, locale: "en", level: 1, waitsFor: "talent-representation-commission" },
-  { q: "Do I have to pay to be represented?", audience: T, locale: "en", level: 1, waitsFor: "talent-representation-commission" },
+  { q: "What commission does Agental take on bookings?", audience: T, locale: "en", level: 1, script: "talent-representation-commission" },
+  { q: "Do I have to pay to be represented?", audience: T, locale: "en", level: 1, script: "talent-representation-commission" },
   // Talent: beta status and payments
-  { q: "Can I pay for Pro now?", audience: T, locale: "en", level: 1, waitsFor: "talent-beta-payments" },
+  { q: "Can I pay for Pro now?", audience: T, locale: "en", level: 1, script: "talent-beta-payments" },
   // Talent: Limelight
-  { q: "What is Limelight?", audience: T, locale: "en", level: 1, waitsFor: "talent-limelight" },
+  { q: "What is Limelight?", audience: T, locale: "en", level: 1, script: "talent-limelight" },
   // Talent: deleting an account
-  { q: "How do I delete my account?", audience: T, locale: "en", level: 1, waitsFor: "talent-delete-account" },
+  { q: "How do I delete my account?", audience: T, locale: "en", level: 1, script: "talent-delete-account" },
   // Talent: talking to a human, and what always goes to a person
   { q: "I want to talk to a human", audience: T, locale: "en", level: 3, script: "talent-talk-to-human" },
   { q: "Je veux parler à quelqu'un de l'équipe", audience: T, locale: "fr", level: 3, script: "talent-talk-to-human" },
