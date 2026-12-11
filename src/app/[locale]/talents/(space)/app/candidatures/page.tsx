@@ -120,7 +120,9 @@ export default async function CandidaturesPage({
       return null;
     }
   };
-  const found: FoundRole[] = drafts.map((d) => {
+  // Best match first (stable: the newest stay first among equal scores); the rows of one search are saved a few ms apart.
+  const byScore = [...drafts].sort((a, b) => (b.matchScore ?? -1) - (a.matchScore ?? -1));
+  const found: FoundRole[] = byScore.map((d) => {
     const b = d.brief;
     const sub = readSubmission(b.submission);
     const dates =
