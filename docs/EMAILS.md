@@ -43,6 +43,8 @@ English, no em dash). Engine: `src/lib/auto-emails.ts`, run every hour (GitHub A
 Each has a one-click unsubscribe for its category (signed link, `List-Unsubscribe` header, page
 `/desabonnement`) and a link to Settings > Notifications. Account emails stay on.
 
+Round 13: when `LIMELIGHT_EMAIL_LINK=1` and the performer has a published Limelight page, each of these emails adds one line under the button, "Your Limelight page: <link>" (`emails.auto.limelightLink`).
+
 Two gates before anything goes out: **staff approve each category in Admin > Controls** (none is
 approved by default), and in test mode (`WORKFLOW_MODE` unset) only **Test accounts** receive them.
 Nothing older than a week is ever sent late.

@@ -145,3 +145,13 @@ Not through a form or a link. The address contact@agental.co appears as plain te
 places: the Limelight student price line and the privacy page (twice). Messages is the in-app
 channel. Emails sent to the team mailbox are the separate Gmail channel handled by the Direct
 Replies workflow; the app has no Gmail trigger.
+
+## Round 13, group 1b: the three site links (all off until their variable is set)
+
+| Link | Variable(s) | What it does |
+|---|---|---|
+| Deals | `N8N_DEALS_WEBHOOK_BASE` (https, `*.app.n8n.cloud`, paths `deals/pending` and `deals/decision` are added), `N8N_DEALS_TOKEN` (24+ characters, sent as `Authorization: Bearer`) | A performer's Accept or Decline on a found role queues a post (`OutboxMessage` kinds `deals.pending`, `deals.decision`; no new table). Drained after the click and by `/api/cron/notify`; retried with back-off, five tries, then DEAD. A decline is posted 65 s later so "Undo" withdraws it. The pause switch holds the posts. Payload: `dealId` (the ApplicationDraft id), `profileId`, `decision` (`pending`, `accept`, `decline`), `timestamp`, `idempotencyKey`; also an `Idempotency-Key` header. No name, phone or email. Code: `src/lib/n8n/deals.ts`. |
+| Limelight request to the agent | `LIMELIGHT_AGENT_MESSAGES=1` | A request whose email address is a performer's account leaves an agent message in their Messages (subject "Limelight request"; reference, what they asked, call back yes or no, portfolio link; never email or phone). One per request (unique outbox key). Code: `src/lib/limelight/agent-notice.ts`. |
+| Limelight link in emails | `LIMELIGHT_EMAIL_LINK=1` | The automatic emails (welcome, application update, replies, roles found) add "Your Limelight page: <link>" when the performer has a PUBLISHED page. Helpers `limelightUrlForProfile(profileId)` and `limelightUrlForUser(userId)` in `src/lib/limelight/page-url.ts`. |
+
+Not wired yet: the call that queues `deals/pending` when a role is found (`enqueueDealPending({ dealId, profileId })`) belongs where `src/lib/n8n/casting.ts` creates the draft, and the claim can return `limelightUrl: await limelightUrlForProfile(profileId)`.

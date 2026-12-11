@@ -1213,7 +1213,15 @@
         "Tu agente de IA en Mensajes responde tus preguntas, y el equipo de Agental también está ahí."
       ],
       "welcomeCta": "Abrir tu panel",
-      "welcomeWhy": "Recibes este correo una sola vez, después de confirmar tu dirección. Los consejos y novedades siguen desactivados salvo que los actives."
+      "welcomeWhy": "Recibes este correo una sola vez, después de confirmar tu dirección. Los consejos y novedades siguen desactivados salvo que los actives.",
+      "limelightLink": "Tu página de Limelight"
+    },
+    "limelightAgent": {
+      "subject": "Solicitud de Limelight",
+      "intro": "Tu solicitud de Limelight ha llegado (referencia {reference}). Te responderemos aquí, en Mensajes, y por correo electrónico.",
+      "need": "Lo que pediste: {need}",
+      "call": "Pediste que te llamemos.",
+      "portfolio": "El portafolio que compartiste: {url}"
     }
   },
   "unsubscribe": {

@@ -14,6 +14,7 @@ import { siteBaseUrl } from "@/lib/email-tokens";
 import { toLocale, type Locale } from "@/i18n/routing";
 import { workflowMode } from "@/domain/workflow/eligibility";
 import { approvedEmailCategories, isPaused } from "@/lib/app-settings";
+import { limelightEmailLinkEnabled, limelightUrlForUser } from "@/lib/limelight/page-url";
 import { SMS_TEXT, sendSms, smsConfig } from "@/lib/sms";
 
 /**
@@ -58,14 +59,17 @@ function recipientWhere(mode = workflowMode()) {
   };
 }
 
-async function send(r: Recipient, category: EmailCategory, base: string, build: (s: Auto, locale: Locale) => Omit<Parameters<typeof brandedEmail>[0], "footer" | "base" | "locale">, env: MailerEnv) {
+async function send(r: Recipient, category: EmailCategory, base: string, build: (s: Auto, locale: Locale) => Omit<Parameters<typeof brandedEmail>[0], "footer" | "base" | "locale" | "link">, env: MailerEnv) {
   const locale = toLocale(r.locale);
   const s = strings(locale);
   const urls = unsubscribeUrls(base, locale, r.id, category);
   const parts = build(s, locale);
+  // Round 13: the performer's published Limelight page, when there is one (off until LIMELIGHT_EMAIL_LINK=1).
+  const limelight = limelightEmailLinkEnabled(env) ? await limelightUrlForUser(r.id, { locale: r.locale, env }) : null;
   const why = { roles_found: s.rolesWhy, application_update: s.updateWhy, message_reply: s.replyWhy, welcome: s.welcomeWhy }[category];
   const mail = brandedEmail({
     ...parts,
+    link: limelight ? { label: s.limelightLink, url: limelight } : null,
     locale,
     base,
     footer: {
