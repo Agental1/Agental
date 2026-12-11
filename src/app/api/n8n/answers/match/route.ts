@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { readCappedJson } from "@/lib/n8n/body";
 import { n8nAuth } from "@/lib/n8n/casting";
 import { isPaused } from "@/lib/app-settings";
 import { routeAnswer } from "@/lib/answers/router";
@@ -31,7 +32,9 @@ export async function POST(req: Request) {
   if (auth === "off") return new Response("Not found", { status: 404 });
   if (auth === "denied") return Response.json({ error: "unauthorized" }, { status: 401, headers });
   if (await isPaused()) return Response.json({ error: "paused" }, { status: 503, headers });
-  const body = MatchInput.safeParse(await req.json().catch(() => null));
+  const raw = await readCappedJson(req);
+  if (raw.tooLarge) return Response.json({ error: "too_large" }, { status: 413, headers });
+  const body = MatchInput.safeParse(raw.value);
   if (!body.success) return Response.json({ error: "invalid_request" }, { status: 400, headers });
   const { text, audience, locale } = body.data;
   const r = routeAnswer({ text, audience, locale, context: null, dbScripts: await activeStaffScripts(audience) });

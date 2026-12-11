@@ -7,6 +7,7 @@ import { audit } from "@/lib/audit";
 import { hitRateLimit } from "@/lib/rate-limit";
 import { sendEmail } from "@/lib/mailer";
 import { answerMessage } from "@/lib/assistant";
+import { HISTORY_TURNS, historyForModel } from "@/lib/assistant/history";
 import { err, type ActionError, type ErrorKey } from "@/domain/action-result";
 import {
   MESSAGE_MAX_LENGTH,
@@ -111,8 +112,9 @@ async function replyAsAssistant(input: {
     const recent = await prisma.message.findMany({
       where: { threadId: input.threadId, id: { not: input.messageId } },
       orderBy: { createdAt: "desc" },
-      take: 6,
-      select: { body: true, fromTeam: true, fromAgent: true },
+      // Twice as many: messages that must not reach the model are then left out.
+      take: HISTORY_TURNS * 2,
+      select: { id: true, body: true, fromTeam: true, fromAgent: true, clientKey: true, answerLevel: true, answerScriptId: true },
     });
     const answer = await answerMessage({
       requestId: input.messageId,
@@ -120,10 +122,7 @@ async function replyAsAssistant(input: {
       topic: input.topic,
       question: input.question,
       locale: input.locale,
-      history: recent.reverse().map((m) => ({
-        from: m.fromTeam ? "team" : m.fromAgent ? "assistant" : "performer",
-        body: m.body,
-      })),
+      history: historyForModel(recent.reverse()),
     });
     handoff = answer.handoff;
     if (handoff) {

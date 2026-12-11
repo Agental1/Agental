@@ -40,6 +40,27 @@ and per topic the profile completeness and gaps, or the applications and their s
 email, phone, legal name, birth date, city, content boundaries, media links, anything about another
 account (`FORBIDDEN_CONTEXT_KEYS`, tested).
 
+### What is removed from the text a person types (round 13)
+
+`src/lib/assistant/scrub.ts` runs on the question and the recent conversation just before the call
+(Anthropic, and the question to the n8n support path): emails, phone numbers (7 digits or more),
+links and handles, full dates (and any date after a word about birth), and the performer's legal and
+account names, become `[email]`, `[number]`, `[link]`, `[date]`, `[name]`. The stage first name
+stays. CONTEXT is the server's own and is not scrubbed, so role and application dates survive.
+`translateApproved` refuses a script that holds personal data (the English script goes out;
+contact@agental.co and agental.co links are allowed). Limits: a name the server does not know (a
+friend's, a misspelling), a street address or a month and year alone are not recognized.
+
+The recent conversation is sent as JSON with a role per message. A message answered by the fixed
+line or at level 3, and its answer, never comes back (`src/lib/assistant/history.ts`).
+
+The names a performer typed never enter a prompt as staff text: scripts go to the model with
+`{name}` and `{agentName}` unfilled (filled after the call), and the agent's name in the system
+prompt keeps letters, spaces, hyphens and apostrophes only, 40 at most.
+
+By email (n8n Direct Replies), the node "Mask Personal Details" does the same before OpenAI and
+cuts a recognizable signature. The n8n inbox and answers routes refuse a body above 64 KB (413).
+
 ## Rules it follows (system prompt, `systemPrompt()` in model.ts)
 
 Does: answers about the performer's profile, searches, roles found, applications and plan; points
@@ -118,7 +139,9 @@ Scripted first, the AI when it is harder, a person when it matters. Code:
 Order: (a) level 3 detectors (asks for a human, contracts, money owed, refunds, chargebacks,
 legal, complaints, safety), before anything else, so an injection asking for a refund still
 reaches a person; (b) instruction-like text ("ignore previous instructions", "reveal your
-prompt", "act as", "system:") gets one fixed scripted line and never reaches the model;
+prompt", in English, French, Spanish, Portuguese and Italian) gets one fixed scripted line and
+never reaches the model. "Act as", "you are now" and "system:" count for talent only, and only as an
+order to the agent: casting mail says "must act as a lawyer" every day;
 (c) scripts; (d) level 2; (e) fallbacks.
 
 Matching: question and triggers are lowercased, accents and punctuation removed, English and

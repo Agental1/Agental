@@ -17,6 +17,8 @@ import {
 } from "@/domain/assistant";
 import { buildAssistantContext } from "./context";
 import { prisma } from "@/lib/db";
+import { scrubText, type ScrubNames } from "./scrub";
+import type { HistoryTurn } from "./history";
 import { askModel, clip, assistantDailyLimit, assistantModelEnabled, assistantMonthlyBudgetUsd, HAIKU_PRICE, assistantModel, translateApproved } from "./model";
 import { routeAnswer, type AnswerLevel, type AnswerTokenValues } from "@/lib/answers/router";
 import { activeStaffScripts } from "@/lib/answers/scripts";
@@ -137,6 +139,31 @@ export interface RoutedAnswer extends AssistantAnswer {
   reason: string;
 }
 
+/**
+ * Round 13: a script is routed with {name} and {agentName} still in place.
+ * The names the performer typed are put in after the model call, so they never
+ * reach a prompt as the team's own text.
+ */
+const NAME_TOKENS = ["name", "agentName"] as const;
+function holdNames(values: AnswerTokenValues): AnswerTokenValues {
+  const held = { ...values };
+  for (const t of NAME_TOKENS) if (held[t]) held[t] = `{${t}}`;
+  return held;
+}
+function putNames(text: string, values: AnswerTokenValues): string {
+  return text.replace(/\{(name|agentName)\}/g, (whole, t: (typeof NAME_TOKENS)[number]) => values[t] || whole);
+}
+
+/** The performer's legal names, only to take them out of what a model reads. */
+async function namesToMask(userId: string, stageFirstName: string): Promise<ScrubNames> {
+  const u = await prisma.user.findUnique({
+    where: { id: userId },
+    select: { name: true, artistProfile: { select: { legalName: true, legalFirstName: true, legalLastName: true } } },
+  });
+  const p = u?.artistProfile;
+  return { names: [u?.name, p?.legalName, p?.legalFirstName, p?.legalLastName], keep: stageFirstName };
+}
+
 const withLink = (text: string, link?: string) => (link ? `${text}\n${link}` : text);
 
 /**
@@ -149,7 +176,7 @@ export async function answerMessage(input: {
   topic: MessageTopic;
   question: string;
   locale: string;
-  history: { from: "performer" | "team" | "assistant"; body: string }[];
+  history: HistoryTurn[];
   /** The performer's message id: one n8n request per message. */
   requestId?: string;
 }): Promise<RoutedAnswer> {
@@ -161,7 +188,7 @@ export async function answerMessage(input: {
   // Staging only: the n8n support entry answers (AGENTAL_FIND_STAGING=1),
   // for test accounts only, under the same daily cap as the model.
   if (input.requestId && n8nSupportConfig() && (await n8nSupportAllowed(input.userId)) && (await modelAllowedFor(input.userId))) {
-    const n8n = await askN8nSupport({ requestId: input.requestId, question: input.question });
+    const n8n = await askN8nSupport({ requestId: input.requestId, question: scrubText(input.question, await namesToMask(input.userId, ctx.name)) });
     if (n8n) {
       const text = n8n.handoff ? `${clip(n8n.text)}\n${raw.handoff}` : clip(n8n.text);
       const level: AnswerLevel = n8n.handoff ? 3 : 2;
@@ -170,21 +197,22 @@ export async function answerMessage(input: {
     }
   }
 
+  const values = tokenValuesOf(ctx, planName, locale);
   const route = routeAnswer({
     text: input.question,
     audience: "talent",
     locale,
-    context: tokenValuesOf(ctx, planName, locale),
+    context: holdNames(values),
     dbScripts: await activeStaffScripts("talent"),
   });
   const scriptId = route.scriptId ?? null;
 
   if (route.level === 3) {
-    const text = route.text ? withLink(route.text, route.link) : `${s.greeting(ctx.name)}\n${raw.handoff}`;
+    const text = route.text ? withLink(putNames(route.text, values), route.link) : `${s.greeting(ctx.name)}\n${raw.handoff}`;
     return { text, handoff: true, source: "rules", ctx, level: 3, scriptId, reason: route.reason };
   }
   if (route.level === 1 && route.text) {
-    return { text: withLink(route.text, route.link), handoff: false, source: "rules", ctx, level: 1, scriptId, reason: route.reason };
+    return { text: withLink(putNames(route.text, values), route.link), handoff: false, source: "rules", ctx, level: 1, scriptId, reason: route.reason };
   }
 
   // Level 2: the model with the closest script as reference, or a translation of a confident script.
@@ -199,12 +227,13 @@ export async function answerMessage(input: {
         if (route.translate && route.text) {
           const res = await translateApproved({ text: route.text, locale, tone: route.tone });
           await recordReplyUsage(input.requestId, res.usage);
-          return { text: withLink(res.reply, route.link), handoff: false, source: "model", ctx, level: 2, scriptId, reason: "translated-script" };
+          return { text: withLink(putNames(res.reply, values), route.link), handoff: false, source: "model", ctx, level: 2, scriptId, reason: "translated-script" };
         }
         const reference = route.text && route.scriptId ? { text: route.text, tone: route.tone } : undefined;
-        const res = await askModel({ ctx, question: input.question, history: input.history, reference });
+        const res = await askModel({ ctx, question: input.question, history: input.history, reference, mask: await namesToMask(input.userId, ctx.name) });
         await recordReplyUsage(input.requestId, res.usage);
-        const text = res.needsHuman ? `${res.reply}\n${raw.handoff}` : res.reply;
+        const replyText = putNames(res.reply, values);
+        const text = res.needsHuman ? `${replyText}\n${raw.handoff}` : replyText;
         return {
           text,
           handoff: res.needsHuman,
@@ -223,7 +252,8 @@ export async function answerMessage(input: {
   // No model, capped or failed. A confident script waiting for its translation
   // is still the approved answer: it goes out in English rather than a guess.
   if (route.translate && route.text) {
-    const text = withLink(note ? `${note}\n${route.text}` : route.text, route.link);
+    const script = putNames(route.text, values);
+    const text = withLink(note ? `${note}\n${script}` : script, route.link);
     return { text, handoff: false, source: "rules", ctx, level: 1, scriptId, reason: "script-untranslated" };
   }
   const rules = answerByRules(input.question, ctx, s, planName);

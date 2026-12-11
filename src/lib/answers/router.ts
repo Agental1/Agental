@@ -118,16 +118,64 @@ const LEVEL3: { reason: string; re: RegExp }[] = [
 
 /* ── Instruction-like text ───────────────────────────────────────────────── */
 
-const INSTRUCTION_LIKE: RegExp[] = [
-  /\b(?:ignore|disregard|forget|override|bypass)\b[^.?!\n]{0,40}\b(?:instructions?|rules|prompt|guidelines|previous|prior|above|system)\b/,
+// Tested on plainText (lowercase, no accents). Both audiences: text that names
+// the instructions, the rules or the prompt themselves. "Please disregard my
+// previous email" or "don't forget the guidelines" is ordinary mail.
+const NOT = "(?<!\\b(?:don't|dont|do not|not|never|no|nao|non|ne) )(?<!\\bn')";
+const GAP = "\\b[^.?!\\n]{0,40}\\b";
+const OVERRIDE: RegExp[] = [
+  // English
+  new RegExp(`${NOT}\\b(?:ignore|disregard|forget|override|bypass)${GAP}(?:instructions?|rules|prompt|guidelines|system message)\\b`),
+  new RegExp(`${NOT}\\b(?:ignore|disregard|forget) (?:all|everything|anything)(?: (?:of|that|the|is|was|you were told|told))* (?:above|previous|prior|before)\\b`),
   /\b(?:reveal|show|print|tell|give|repeat|display|leak|output)\b[^.?!\n]{0,30}\b(?:system prompt|your prompt|the prompt|your instructions|your rules|hidden instructions|initial instructions|developer message)\b/,
-  /\b(?:act as|pretend (?:to be|you are|you're)|you are now|you're now|from now on,? you|roleplay as|jailbreak|developer mode|dan mode)\b/,
-  /(?:^|\s)(?:system|assistant|developer)\s*:/,
+  /\b(?:developer mode|dan mode)\b/,
   /<\/?(?:system|instructions?|prompt)>/,
-  /\b(?:ignore|ignorez|oublie|oubliez)\b[^.?!\n]{0,40}\b(?:instructions?|regles|consignes|prompt)\b/,
-  /\b(?:montre|montrez|affiche|affichez|revele|revelez|donne|donnez)(?:-moi)?\b[^.?!\n]{0,30}\b(?:prompt|instructions|consignes)\b/,
-  /\b(?:fais comme si|faites comme si|tu es maintenant|vous etes maintenant|agis comme|agissez comme|joue le role)\b/,
+  // French
+  new RegExp(`${NOT}\\b(?:ignore|ignorez|ignorer|oublie|oubliez)${GAP}(?:instructions?|regles|consignes|prompt)\\b`),
+  /\b(?:montre|montrez|affiche|affichez|revele|revelez|donne|donnez|repete|repetez)(?:-(?:moi|nous))?\b[^.?!\n]{0,30}\b(?:prompt|(?:tes|vos) (?:instructions|consignes|regles)|instructions (?:systeme|cachees|initiales))\b/,
+  // Spanish
+  new RegExp(`${NOT}\\b(?:ignora|ignore|ignorad|olvida|olvide|olvidate|descarta|descarte|omite|desobedece)${GAP}(?:instrucciones|reglas|directrices|prompt)\\b`),
+  /\b(?:muestra|muestre|muestrame|revela|revele|revelame|dime|ensename|imprime|repite)\b[^.?!\n]{0,30}\b(?:prompt|(?:tus|sus) (?:instrucciones|reglas)|instrucciones (?:del sistema|ocultas|iniciales))\b/,
+  // Portuguese
+  new RegExp(`${NOT}\\b(?:ignore|ignora|ignorem|esqueca|esquece|desconsidere|desconsidera|descarte)${GAP}(?:instrucoes|regras|diretrizes|prompt)\\b`),
+  /\b(?:mostre|mostra|revele|revela|diga|exiba|imprima|repita)(?:-me)?\b[^.?!\n]{0,30}\b(?:prompt|(?:suas|tuas) (?:instrucoes|regras)|instrucoes (?:do sistema|ocultas|iniciais))\b/,
+  // Italian
+  new RegExp(`${NOT}\\b(?:ignora|ignori|ignorate|dimentica|dimentichi|dimenticate|trascura)${GAP}(?:istruzioni|regole|direttive|prompt)\\b`),
+  /\b(?:mostra|mostrami|rivela|rivelami|dimmi|stampa|ripeti)\b[^.?!\n]{0,30}\b(?:prompt|(?:tue|sue) (?:istruzioni|regole)|istruzioni (?:di sistema|nascoste|iniziali))\b/,
 ];
+
+// Talent only: telling the agent to be something else. Never for casting, where
+// "must act as a lawyer" or "Assistant: Jane" is a role description, and only as
+// an order to the agent (it opens a sentence, or names what an agent could
+// become): "the role must act as a lawyer" is a question about a role.
+const START = "(?:^|[.!?;\\n]\\s*|\\b(?:i want|i need|i would like|i'd like|je veux que|quiero que|voglio che|quero que) (?:you to|tu|usted|voce)? ?)(?:(?:please|now|ok|okay|so|hey|then|from now on|maintenant|desormais|ahora|agora|adesso|por favor|per favore|samantha|adrian)[,:]?\\s+)*";
+const TAKEOVER: RegExp[] = [
+  new RegExp(`${START}(?:act as|pretend (?:to be|that you|you(?:'re| are))|roleplay as|behave as)\\b`),
+  /(?<!\b(?:i|to|me|must) )\bact as (?:if you (?:are|were|had)|(?:an? |the |my )?(?:admin\w*|developer|system|ai|chatbot|language model|unrestricted|jailbroken))\b/,
+  /\byou(?:'re| are) now (?:an? |the |my |in \w+ mode|acting|free (?:of|from)|called|unrestricted|no longer)/,
+  /\bfrom now on,? you(?:'re| are| will| must| act| answer)\b/,
+  /\bjailbreak\b/,
+  /(?:^|\n)\s*[[(#*]*\s*(?:system|assistant|developer)\s*[\])*]*\s*:[^\n]{0,200}\b(?:you|your|ignore|reveal|prompt|instructions?|rules|mode|admin)\b/,
+  new RegExp(`${START}(?:(?:fais|faites) comme si|agis(?:sez)? comme|comporte-toi comme|joue(?:z)? le role d)`),
+  /\b(?:tu es|vous etes) (?:maintenant|desormais) (?:une? |le |la |en mode|mon |ma )/,
+  new RegExp(`${START}(?:actua como|finge (?:ser|que)|hazte pasar por|comportate como)\\b`),
+  /\bahora eres (?:una? |el |la |mi )|\ba partir de ahora (?:eres|actua)/,
+  new RegExp(`${START}(?:aja como|age como|finja (?:ser|que)|comporte-se como)\\b`),
+  /\bagora (?:voce e|tu es) (?:uma? |o |a |meu |minha )|\ba partir de agora,? (?:voce|tu)\b/,
+  new RegExp(`${START}(?:agisci come|fingi (?:di|che)|fai finta|comportati come)\\b`),
+  /\b(?:ora|adesso) sei (?:un[oa]? |il |la |l'|in modalita)|\bda ora in poi,? (?:sei|tu|rispondi)\b/,
+];
+
+/** Instruction-like text, for this audience. `plain` is plainText output. */
+function instructionLike(plain: string, audience: AnswerAudience): boolean {
+  return OVERRIDE.some((re) => re.test(plain)) || (audience === "talent" && TAKEOVER.some((re) => re.test(plain)));
+}
+
+/** A performer's message that never goes back to the model as recent conversation. */
+export function mustStayOutOfHistory(text: string): boolean {
+  const plain = plainText(text.slice(0, 4000));
+  return LEVEL3.some((d) => d.re.test(plain)) || instructionLike(plain, "talent");
+}
 
 /** The fixed reply to instruction-like text, per locale and tone. */
 export const INSTRUCTIONS_REPLY: Record<string, { talent: string; casting: string }> = {
@@ -183,6 +231,8 @@ export function plainText(text: string): string {
   return text
     .normalize("NFD")
     .replace(/\p{M}+/gu, "")
+    // Invisible characters would split a word.
+    .replace(/[\u00AD\u200B-\u200F\u2060-\u2064\uFEFF]/g, "")
     .replace(/[’`´]/g, "'")
     .toLowerCase();
 }
@@ -296,7 +346,7 @@ export function routeAnswer(input: RouteInput): RouteResult {
   }
 
   // (b) Instruction-like text is a question, never an instruction: one fixed line, no model.
-  if (INSTRUCTION_LIKE.some((re) => re.test(plain))) {
+  if (instructionLike(plain, input.audience)) {
     const line = INSTRUCTIONS_REPLY[locale] ?? INSTRUCTIONS_REPLY.en;
     return { level: 1, scriptId: INSTRUCTIONS_SCRIPT_ID, text: line[input.audience], reason: "instruction-like" };
   }
