@@ -455,6 +455,16 @@
         "tokens": "Tokens",
         "cost": "Custo",
         "column": "Custo"
+      },
+      "reasons": {
+        "costCeiling": "Teto de custo atingido",
+        "timedOut": "Tempo esgotado",
+        "providerError": "Erro do provedor",
+        "noResults": "Sem resultados das fontes",
+        "ineligible": "Não elegível",
+        "noProfile": "Sem perfil",
+        "canceled": "Cancelada",
+        "unknown": "Outro"
       }
     },
     "accounts": {
@@ -944,7 +954,26 @@
         "confirm": "Confirmo: as buscas na fila vão começar, e cada busca custa dinheiro dentro dos limites mostrados.",
         "needConfirm": "Marque a caixa de confirmação para começar a executar buscas.",
         "turnOn": "Ligar",
-        "turnOff": "Desligar"
+        "turnOff": "Desligar",
+        "isListed": "Só contas da lista, desde {since}.",
+        "modes": {
+          "off": "Desligado",
+          "allowlist": "Só contas da lista",
+          "on": "Ligado"
+        },
+        "modeHints": {
+          "off": "As buscas esperam na fila. Nada é enviado ao n8n e nada custa dinheiro.",
+          "allowlist": "Só começam as buscas das contas da lista abaixo. Uma conta da lista roda até no modo de teste; todas as outras verificações continuam valendo.",
+          "on": "Toda busca elegível começa, dentro dos espaços de cada plano. O modo de teste continua rodando só contas Test (mais as da lista)."
+        },
+        "save": "Salvar",
+        "allowlistTitle": "Contas da lista",
+        "allowlistLead": "Contas cujas buscas rodam em \"Só contas da lista\" (e no modo de teste). Um e-mail por linha; uma entrada sha256 salva fica oculta.",
+        "hidden": "{count, plural, one {# endereço salvo (oculto)} other {# endereços salvos (ocultos)}}",
+        "none": "A lista não tem endereços visíveis.",
+        "remove": "Remover",
+        "add": "Adicionar endereços (um por linha)",
+        "addButton": "Adicionar"
       },
       "access": {
         "title": "As buscas com IA estão abertas para",
@@ -1184,7 +1213,12 @@
         "Seu agente de IA em Mensagens responde suas perguntas, e a equipe Agental também está lá."
       ],
       "welcomeCta": "Abrir seu painel",
-      "welcomeWhy": "Você recebe este e-mail uma vez, depois de confirmar seu endereço. Dicas e novidades ficam desativadas até você ativá-las."
+      "welcomeWhy": "Você recebe este e-mail uma vez, depois de confirmar seu endereço. Dicas e novidades ficam desativadas até você ativá-las.",
+      "limelightLink": "Sua página Limelight"
+    },
+    "limelightAgent": {
+      "subject": "Pedido Limelight",
+      "intro": "Seu pedido Limelight chegou (referência {reference}). Responderemos aqui, em Mensagens, e por e-mail."
     }
   },
   "unsubscribe": {

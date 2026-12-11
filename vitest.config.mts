@@ -33,6 +33,10 @@ export default defineConfig({
   test: {
     environment: "node",
     include: ["tests/**/*.test.ts"],
+    // Round 13: the run stops unless DATABASE_URL and DIRECT_URL are local
+    // (localhost or 127.0.0.1); `.env` points at production.
+    globalSetup: ["tests/setup/global-db-guard.ts"],
+    setupFiles: ["tests/setup/file-db-guard.ts"],
     server: {
       deps: {
         // next-auth imports "next/server" without an extension, and next has

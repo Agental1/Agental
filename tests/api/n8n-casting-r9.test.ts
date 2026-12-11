@@ -57,6 +57,8 @@ describe.skipIf(!local)("round 9: searches through n8n, three fictional performe
   beforeAll(async () => {
     restoreRun = await turnSearchesOn();
     vi.stubEnv("N8N_SHARED_SECRET", SECRET);
+    // The daily budget has its own tests (r13-search-review).
+    vi.stubEnv("SEARCH_DAILY_BUDGET_USD", "1000");
     vi.stubEnv("SEARCH_COST_CEILING_USD", "0.50");
     parked = await prisma.roleSearchRequest.findMany({ where: { status: { in: ["queued", "running"] } }, select: { id: true, status: true } });
     await prisma.roleSearchRequest.updateMany({ where: { id: { in: parked.map((r) => r.id) } }, data: { status: "parked_by_test" } });
@@ -107,7 +109,7 @@ describe.skipIf(!local)("round 9: searches through n8n, three fictional performe
   it("claims the two queued searches with the minimum profile and the cost ceiling", async () => {
     const { status, json } = await call(claimRoute, { limit: 10, executionId: "r9exec1" });
     expect(status).toBe(200);
-    expect(json.limits).toEqual({ costCeilingUsd: 0.5 });
+    expect(json.limits).toEqual({ costCeilingUsd: 0.5, maxRoles: 8 });
     const mine = json.jobs.filter((j: { requestId: string }) => j.requestId);
     expect(mine).toHaveLength(2);
     const text = JSON.stringify(json);

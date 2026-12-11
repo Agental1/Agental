@@ -1,6 +1,7 @@
 import { after } from "next/server";
 import { drainOutbox } from "./outbox";
 import { drainConfirmations } from "./confirmation";
+import { drainAgentNotices } from "./agent-notice";
 
 /**
  * Run one outbox drain once the response is on its way.
@@ -28,6 +29,12 @@ export function scheduleOutboxDrain(): void {
         "[limelight] outbox drain failed:",
         error instanceof Error ? error.name : "unknown error"
       );
+    }
+    try {
+      // Round 13: the performer's agent hears about it too (off unless LIMELIGHT_AGENT_MESSAGES=1).
+      await drainAgentNotices({ limit: 5 });
+    } catch (error) {
+      console.error("[limelight] agent notice failed:", error instanceof Error ? error.name : "unknown error");
     }
   };
   try {

@@ -14,6 +14,7 @@ import { siteBaseUrl } from "@/lib/email-tokens";
 import { toLocale, type Locale } from "@/i18n/routing";
 import { workflowMode } from "@/domain/workflow/eligibility";
 import { approvedEmailCategories, isPaused } from "@/lib/app-settings";
+import { limelightEmailLinkEnabled, limelightUrlForUser } from "@/lib/limelight/page-url";
 import { SMS_TEXT, sendSms, smsConfig } from "@/lib/sms";
 
 /**
@@ -58,14 +59,17 @@ function recipientWhere(mode = workflowMode()) {
   };
 }
 
-async function send(r: Recipient, category: EmailCategory, base: string, build: (s: Auto, locale: Locale) => Omit<Parameters<typeof brandedEmail>[0], "footer" | "base" | "locale">, env: MailerEnv) {
+async function send(r: Recipient, category: EmailCategory, base: string, build: (s: Auto, locale: Locale) => Omit<Parameters<typeof brandedEmail>[0], "footer" | "base" | "locale" | "link">, env: MailerEnv) {
   const locale = toLocale(r.locale);
   const s = strings(locale);
   const urls = unsubscribeUrls(base, locale, r.id, category);
   const parts = build(s, locale);
+  // Round 13: the performer's published Limelight page, when there is one (off until LIMELIGHT_EMAIL_LINK=1).
+  const limelight = limelightEmailLinkEnabled(env) ? await limelightUrlForUser(r.id, { locale: r.locale, env }) : null;
   const why = { roles_found: s.rolesWhy, application_update: s.updateWhy, message_reply: s.replyWhy, welcome: s.welcomeWhy }[category];
   const mail = brandedEmail({
     ...parts,
+    link: limelight ? { label: s.limelightLink, url: limelight } : null,
     locale,
     base,
     footer: {
@@ -246,18 +250,31 @@ export async function runAutoEmails(
     if (claimed.count !== 1) continue;
     const ids = list.map((n) => n.id);
     await prisma.notification.updateMany({ where: { id: { in: ids }, emailedAt: null }, data: { emailedAt: now } });
-    const titles = list.slice(0, 8).map((n) => {
+    // Round 13: a search's notification lists all its roles (`roles`); older ones name one (`role`).
+    const titles = list
+      .flatMap((n) => {
+        try {
+          const p = JSON.parse(n.payload) as { role?: unknown; roles?: unknown };
+          const all = Array.isArray(p.roles) ? p.roles : [p.role];
+          return all.map((role) => (typeof role === "string" && role.trim() ? role.trim().slice(0, 120) : null));
+        } catch {
+          return [null];
+        }
+      })
+      .slice(0, 8);
+    // A search's notification counts its roles (`count`); any other counts one.
+    const roleCount = list.reduce((a, n) => {
       try {
-        const role = (JSON.parse(n.payload) as { role?: unknown }).role;
-        return typeof role === "string" && role.trim() ? role.trim().slice(0, 120) : null;
+        const c = (JSON.parse(n.payload) as { count?: unknown }).count;
+        return a + (typeof c === "number" && Number.isInteger(c) && c > 0 ? Math.min(c, 50) : 1);
       } catch {
-        return null;
+        return a + 1;
       }
-    });
+    }, 0);
     const ok = await send(asRecipient(list[0].user), "roles_found", base, (s, l) => ({
       subject: s.rolesSubject,
       preheader: s.rolesPreheader,
-      heading: fill(s.rolesHeading, { count: list.length }),
+      heading: fill(s.rolesHeading, { count: roleCount }),
       paragraphs: [s.rolesIntro],
       items: titles.filter((t): t is string => !!t).map((title) => ({ title })),
       cta: { label: s.rolesCta, url: `${base}/${l}/talents/app/candidatures` },

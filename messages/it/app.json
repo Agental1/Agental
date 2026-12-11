@@ -455,6 +455,16 @@
         "tokens": "Token",
         "cost": "Costo",
         "column": "Costo"
+      },
+      "reasons": {
+        "costCeiling": "Tetto di costo raggiunto",
+        "timedOut": "Tempo scaduto",
+        "providerError": "Errore del fornitore",
+        "noResults": "Nessun risultato dalle fonti",
+        "ineligible": "Non idoneo",
+        "noProfile": "Nessun profilo",
+        "canceled": "Annullata",
+        "unknown": "Altro"
       }
     },
     "accounts": {
@@ -944,7 +954,26 @@
         "confirm": "Confermo: le ricerche in coda partiranno e ogni ricerca costa denaro entro i limiti indicati.",
         "needConfirm": "Spunta la casella di conferma per avviare le ricerche.",
         "turnOn": "Accendi",
-        "turnOff": "Spegni"
+        "turnOff": "Spegni",
+        "isListed": "Solo account in elenco, dal {since}.",
+        "modes": {
+          "off": "Spento",
+          "allowlist": "Solo account in elenco",
+          "on": "Acceso"
+        },
+        "modeHints": {
+          "off": "Le ricerche restano in coda. Niente viene inviato a n8n e niente costa.",
+          "allowlist": "Partono solo le ricerche degli account nell'elenco qui sotto. Un account in elenco viene eseguito anche in modalità test; tutti gli altri controlli restano validi.",
+          "on": "Parte ogni ricerca idonea, entro gli slot di ciascun piano. La modalità test esegue sempre solo gli account Test (più quelli in elenco)."
+        },
+        "save": "Salva",
+        "allowlistTitle": "Account in elenco",
+        "allowlistLead": "Account le cui ricerche vengono eseguite in \"Solo account in elenco\" (e in modalità test). Un indirizzo per riga; una voce sha256 salvata resta nascosta.",
+        "hidden": "{count, plural, one {# indirizzo salvato (nascosto)} other {# indirizzi salvati (nascosti)}}",
+        "none": "L'elenco non contiene indirizzi in chiaro.",
+        "remove": "Rimuovi",
+        "add": "Aggiungi indirizzi (uno per riga)",
+        "addButton": "Aggiungi"
       },
       "access": {
         "title": "Le ricerche IA sono aperte a",
@@ -1184,7 +1213,12 @@
         "Il tuo agente IA in Messaggi risponde alle tue domande, e c'è anche il team Agental."
       ],
       "welcomeCta": "Apri la tua dashboard",
-      "welcomeWhy": "Ricevi questa email una sola volta, dopo aver confermato il tuo indirizzo. Consigli e novità restano disattivati finché non li attivi."
+      "welcomeWhy": "Ricevi questa email una sola volta, dopo aver confermato il tuo indirizzo. Consigli e novità restano disattivati finché non li attivi.",
+      "limelightLink": "La tua pagina Limelight"
+    },
+    "limelightAgent": {
+      "subject": "Richiesta Limelight",
+      "intro": "La tua richiesta Limelight è arrivata (riferimento {reference}). Ti risponderemo qui, in Messaggi, e per e-mail."
     }
   },
   "unsubscribe": {

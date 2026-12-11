@@ -5,12 +5,16 @@ import { bearerMatches } from "@/lib/limelight/request";
 import { agentEligibility } from "@/lib/agents";
 import { searchAccess } from "@/lib/app-settings";
 import { loadProfileFacts } from "@/lib/workflow/profiles";
-import { startRoleSearch } from "@/lib/role-search";
+import { heldSearches, searchesThatSpent, startRoleSearch } from "@/lib/role-search";
 import { getTalentPlan } from "@/lib/billing/entitlement";
-import { FIRST_AUTO_KEY, PERIOD_DAYS, busySlots, searchPaceFor, type SearchPace } from "@/domain/role-search";
+import { FIRST_AUTO_KEY, PERIOD_DAYS, allowanceFor, busySlots, periodActive, searchPaceFor, type SearchPace } from "@/domain/role-search";
 import { PlanB2C } from "@/domain/enums";
 import { workflowMode, type WorkflowMode } from "@/domain/workflow/eligibility";
 import type { ProfileFacts } from "@/domain/workflow/profile";
+import { isHashedEntry } from "@/domain/onboarding-chat-switch";
+import type { RunSetting } from "@/domain/search-run-switch";
+import { stripContacts } from "@/domain/strip-contacts";
+import { enqueueDealPending } from "@/lib/n8n/deals";
 
 /**
  * The link between the app and the n8n "Beta V2" casting workflow (round 7,
@@ -66,7 +70,8 @@ export function castingProfile(f: ProfileFacts): CastingProfile {
   const countries = f.mobilityCountries.map((c) => c.toUpperCase());
   return {
     id: f.profileId,
-    country: countries.includes("US") ? "US" : (countries[0] ?? null),
+    // Round 13: a performer who lives in the US and listed no work countries is a US search, not a missing country.
+    country: countries.includes("US") || f.homeCountry === "US" ? "US" : (countries[0] ?? f.homeCountry ?? null),
     confirmed18Plus: f.isAdult,
     city: f.city,
     travelCities: [],
@@ -108,8 +113,68 @@ export function searchCostCeilingUsd(env: Record<string, string | undefined> = p
   return Number.isFinite(n) && n > 0 && n <= 20 ? n : DEFAULT_SEARCH_COST_CEILING_USD;
 }
 
+/**
+ * Round 13: the most all searches together may cost in a day (UTC), in US
+ * dollars (`SEARCH_DAILY_BUDGET_USD`, default 5; 0 stops every search). An
+ * unreadable value is the default.
+ */
+export const DEFAULT_SEARCH_DAILY_BUDGET_USD = 5;
+export function searchDailyBudgetUsd(env: Record<string, string | undefined> = process.env): number {
+  const raw = (env.SEARCH_DAILY_BUDGET_USD ?? "").trim();
+  const n = Number(raw);
+  return raw && Number.isFinite(n) && n >= 0 && n <= 1000 ? n : DEFAULT_SEARCH_DAILY_BUDGET_USD;
+}
+
+/**
+ * How many more searches may start: what is left of the budget once the
+ * recorded cost and the full ceiling of every open search are set aside.
+ * Anything unreadable means none (fail closed).
+ */
+export function searchesAffordable(x: { budgetUsd: number; ceilingUsd: number; spentMicroUsd: number; open: number }): number {
+  const ceiling = Math.round(x.ceilingUsd * 1_000_000);
+  const left = Math.round(x.budgetUsd * 1_000_000) - x.spentMicroUsd - x.open * ceiling;
+  const n = Math.floor(left / ceiling);
+  return Number.isFinite(n) ? Math.max(0, n) : 0;
+}
+
+/** Today's recorded casting cost. A read error is thrown: the claim fails and hands out nothing. */
+export async function castingSpentToday(tx: Tx, now: Date): Promise<number> {
+  const r = await tx.aiUsage.aggregate({ where: { kind: "casting.search", createdAt: { gte: dayStart(now) } }, _sum: { costMicroUsd: true } });
+  return r._sum.costMicroUsd ?? 0;
+}
+
+const dayStart = (now: Date) => new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate()));
+
+/**
+ * Searches whose cost is not known yet, each counted at the full ceiling: the
+ * running ones, and today's timed-out ones that never reported a cost (the
+ * workflow may have spent it all the same).
+ */
+async function openSearches(tx: Tx, now: Date): Promise<number> {
+  const running = await tx.roleSearchRequest.count({ where: { status: "running" } });
+  const lost = await tx.roleSearchRequest.findMany({
+    where: { status: "failed", error: TIMEOUT_ERROR, startedAt: { gte: dayStart(now) } },
+    select: { id: true },
+  });
+  const reported = await tx.aiUsage.findMany({
+    where: { kind: "casting.search", ref: { in: lost.map((r) => r.id) } },
+    select: { ref: true },
+    distinct: ["ref"],
+  });
+  return running + lost.length - reported.length;
+}
+
+/** Round 13: the most roles one completion keeps (sent to n8n as `limits.maxRoles`). */
+export const MAX_ROLES = 8;
+export const MAX_REASONS = 6;
+export const MAX_BRIEFING = 1500;
+/** What a claim with no completion after CLAIM_TTL_MS is marked with (a late completion is still taken). */
+export const TIMEOUT_ERROR = "timed out";
+
 /** A claim older than this never got its completion (crash, missing result). */
 export const CLAIM_TTL_MS = 30 * 60 * 1000;
+/** A completion later than this after the claim keeps its cost, never its roles. */
+export const LATE_TTL_MS = 2 * 60 * 60 * 1000;
 const TX = { timeout: 20_000, maxWait: 10_000 };
 
 /** Casting sites the workflow searches; the only hosts a "source" link may point at. */
@@ -147,21 +212,42 @@ export async function queueScheduledSearches(now: Date, mode: WorkflowMode): Pro
 }
 
 /**
+ * Claims that never completed: fail them, which gives the search back. Runs
+ * before the claim's own transaction (and while paused or off), so a running
+ * row never stays stuck and no row lock is held while waiting on a performer's.
+ */
+export async function sweepTimedOutSearches(now = new Date()): Promise<number> {
+  const { count } = await prisma.roleSearchRequest.updateMany({
+    where: { status: "running", startedAt: { lt: new Date(now.getTime() - CLAIM_TTL_MS) } },
+    data: { status: "failed", completedAt: now, error: TIMEOUT_ERROR },
+  });
+  return count;
+}
+
+/**
  * Claim up to `limit` queued searches for one n8n execution. A retry of the
  * same execution gets back the rows it already holds instead of new ones.
  */
 export async function claimCastingJobs(
   input: { limit: number; executionId: string },
-  opts: { now?: Date; mode?: WorkflowMode } = {}
-): Promise<{ jobs: CastingJob[]; canceled: number }> {
+  /**
+   * run: the "Run searches" setting (round 13). Absent: on, no list. The route
+   * never calls this while it is off.
+   */
+  opts: { now?: Date; mode?: WorkflowMode; run?: Pick<RunSetting, "mode" | "allowlist">; spentToday?: typeof castingSpentToday } = {}
+): Promise<{ jobs: CastingJob[]; canceled: number; budgetReached: boolean }> {
   const now = opts.now ?? new Date();
   const mode = opts.mode ?? workflowMode();
+  const run = opts.run ?? { mode: "on" as const, allowlist: [] };
+  if (run.mode === "off") return { jobs: [], canceled: 0, budgetReached: false };
+  const listedOnly = run.mode === "allowlist";
+  await sweepTimedOutSearches(now);
   return prisma.$transaction(async (tx) => {
-    // Claims that never completed: fail them, which gives the search back.
-    await tx.roleSearchRequest.updateMany({
-      where: { status: "running", startedAt: { lt: new Date(now.getTime() - CLAIM_TTL_MS) } },
-      data: { status: "failed", completedAt: now, error: "timed out" },
-    });
+    // Round 13: one claim at a time, so two at once can never both spend what
+    // is left of the daily budget. Always the first lock taken.
+    await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext('casting-claim'))`;
+    // Round 13: the accounts on the "Run searches" list (plain or hashed entries).
+    const listed = await listedUserIds(tx, run.allowlist);
     const held = await tx.roleSearchRequest.findMany({
       where: { status: "running", claimedBy: input.executionId },
       select: { id: true, userId: true, clientKey: true },
@@ -184,7 +270,11 @@ export async function claimCastingJobs(
                   -- Round 11.1: in test mode only Test accounts run; a real
                   -- performer's search stays queued (never canceled) until live.
                   -- Spam, revoked and other ineligible rows are still canceled below.
-                  AND (${mode === "live"}::boolean OR "userId" NOT IN (SELECT id FROM "public"."User" WHERE "accountStatus" IN ('UNREVIEWED', 'APPROVED')))
+                  AND (${mode === "live"}::boolean OR "userId" NOT IN (SELECT id FROM "public"."User" WHERE "accountStatus" IN ('UNREVIEWED', 'APPROVED'))
+                       -- Round 13: a listed real account runs in test mode too.
+                       OR "userId" = ANY(${listed}::text[]))
+                  -- Round 13: "listed accounts only" hands out nobody else's search.
+                  AND (NOT ${listedOnly}::boolean OR "userId" = ANY(${listed}::text[]))
               ) ranked
               WHERE rn <= ${MAX_SLOTS}
             )
@@ -207,13 +297,26 @@ export async function claimCastingJobs(
           userId: { in: users },
           OR: [{ status: "running" }, { startedAt: { gt: new Date(now.getTime() - maxGap) } }],
         },
-        select: { userId: true, status: true, startedAt: true },
+        select: { id: true, userId: true, status: true, startedAt: true },
       });
+      // Round 13: a failed or canceled search that spent money still holds its slot for the gap.
+      const spent = await searchesThatSpent(tx, active.filter((a) => a.status === "failed" || a.status === "canceled").map((a) => a.id));
       for (const u of users) {
         const { plan } = await getTalentPlan(u, now, tx);
         const pace: SearchPace = searchPaceFor(plan);
-        free.set(u, Math.max(0, pace.slots - busySlots(active.filter((a) => a.userId === u), now, pace)));
+        free.set(u, Math.max(0, pace.slots - busySlots(active.filter((a) => a.userId === u).map((a) => ({ ...a, spent: spent.has(a.id) })), now, pace)));
       }
+    }
+    // Round 13: the daily budget. Rows this execution already holds were counted when claimed.
+    let affordable = 0;
+    let budgetReached = false;
+    if (held.length === 0 && due.length > 0) {
+      affordable = searchesAffordable({
+        budgetUsd: searchDailyBudgetUsd(),
+        ceilingUsd: searchCostCeilingUsd(),
+        spentMicroUsd: await (opts.spentToday ?? castingSpentToday)(tx, now),
+        open: await openSearches(tx, now),
+      });
     }
     const rows: typeof due = [];
     for (const r of due) {
@@ -224,6 +327,11 @@ export async function claimCastingJobs(
       if (rows.length >= input.limit) break;
       const left = free.get(r.userId) ?? 0;
       if (left <= 0) continue;
+      if (rows.length >= affordable) {
+        // The search stays queued: it runs another day.
+        budgetReached = true;
+        break;
+      }
       free.set(r.userId, left - 1);
       rows.push(r);
     }
@@ -233,7 +341,10 @@ export async function claimCastingJobs(
       const profile = await tx.artistProfile.findUnique({ where: { userId: row.userId }, select: { id: true } });
       // The first automatic search is its own consent record (it stamps no click).
       const firstAuto = row.clientKey === FIRST_AUTO_KEY;
-      const loaded = profile ? await loadProfileFacts(tx, [profile.id], now, mode, { firstAuto }) : { profiles: [] };
+      // Round 13: a listed account is read as "all verified" (a real account runs
+      // in test mode); every other check is unchanged. Live ignores `access`.
+      const access = listed.includes(row.userId) ? ("all_verified" as const) : undefined;
+      const loaded = profile ? await loadProfileFacts(tx, [profile.id], now, mode, { firstAuto, access }) : { profiles: [] };
       const facts = loaded.profiles[0];
       if (!facts && firstAuto) {
         // Round 10: a first automatic search keeps its place (its key is unique,
@@ -261,13 +372,34 @@ export async function claimCastingJobs(
       }
       jobs.push({ requestId: row.id, profile: castingProfile(facts) });
     }
-    return { jobs, canceled };
+    return { jobs, canceled, budgetReached };
   }, TX);
+}
+
+/**
+ * The user ids behind the "Run searches" list. Plain entries match the stored
+ * (lowercased) email; `sha256:` entries match the hash of it, computed by
+ * Postgres, so the address itself never has to be written anywhere.
+ */
+export async function listedUserIds(tx: Tx, allowlist: readonly string[]): Promise<string[]> {
+  const plain = allowlist.filter((e) => !isHashedEntry(e));
+  const hashes = allowlist.filter(isHashedEntry).map((e) => e.slice("sha256:".length));
+  if (plain.length === 0 && hashes.length === 0) return [];
+  const rows = await tx.$queryRaw<{ id: string }[]>`
+    SELECT id FROM "public"."User"
+    WHERE "deletedAt" IS NULL AND email IS NOT NULL
+      AND (lower(trim(email)) = ANY(${plain}::text[])
+           OR encode(sha256(convert_to(lower(trim(email)), 'UTF8')), 'hex') = ANY(${hashes}::text[]))`;
+  return rows.map((r) => r.id).sort();
 }
 
 // ------------------------------------------------------------- completion
 
 const text = (max: number) => z.string().trim().max(max);
+/** Optional display text from the workflow: an over-length value is cut, anything else is null. One long field never drops a role. */
+const cut = (max: number) => z.unknown().optional().transform((v) => (typeof v === "string" && v.trim() ? v.trim().slice(0, max) : null));
+/** Like `cut`, with every web address and email address taken out first (round 13: never relies on n8n for it). */
+const cleaned = (v: unknown, max: number) => (typeof v === "string" ? stripContacts(v.slice(0, max * 2)).slice(0, max).trim() || null : null);
 const httpsUrl = z
   .string()
   .trim()
@@ -294,33 +426,39 @@ export const RankedRole = z.object({
   project: text(200).min(1),
   role: text(200).min(1),
   sourceUrl: httpsUrl,
-  city: text(120).nullish(),
+  city: cut(120),
   remote: z.boolean().nullish(),
-  deadline: text(40).nullish(),
-  category: text(80).nullish(),
-  score: z.number().min(0).max(1000).nullish(),
-  reasons: z.array(text(200)).max(10).catch([]),
-  review: z.array(text(300)).max(20).catch([]),
+  /** Round 13: "2027-01-05" (shown as a date) or a short text such as "Rolling"; anything else dropped. */
+  deadline: text(80).nullish().catch(null),
+  category: cut(80),
+  /** Round 13: the match score, 0 to 100 (rounded). Out of range: dropped, the role kept. */
+  score: z.number().min(0).max(100).nullish().catch(null),
+  /** Round 13: why it fits, at most 6 (more are cut), each at most 200 characters; bad items dropped. */
+  reasons: z.array(z.unknown()).catch([]).transform((a) => a.flatMap((x) => cleaned(x, 200) ?? []).slice(0, MAX_REASONS)),
+  /** Round 13: a short briefing for this performer, at most 1500 characters (longer is cut). */
+  briefing: z.unknown().optional().transform((v) => cleaned(v, MAX_BRIEFING)),
+  review: z.array(z.unknown()).catch([]).transform((a) => a.flatMap((x) => (typeof x === "string" && x.trim() ? [x.trim().slice(0, 300)] : [])).slice(0, 20)),
   draft: z
     .object({ subject: text(300), body: text(4000), route: text(80).nullish() })
-    .nullish(),
+    .nullish()
+    .catch(null),
   /**
    * Round 9: the full description for "Get more details". All optional: a
    * listing that does not say is shown without it.
    */
-  production: text(200).nullish(),
-  description: text(6000).nullish(),
-  startsOn: text(40).nullish(),
-  endsOn: text(40).nullish(),
+  production: cut(200),
+  description: cut(6000),
+  startsOn: cut(40),
+  endsOn: cut(40),
   pay: z
     .object({
       paid: z.boolean().nullish(),
       rateUsd: z.number().min(0).max(1_000_000).nullish(),
-      text: text(200).nullish(),
+      text: text(200).nullish().transform((v) => cleaned(v, 200)),
     })
     .nullish()
     .catch(null),
-  union: text(80).nullish(),
+  union: cut(80),
   /** What the role asks applicants to send (round 7b): questions and videos. */
   submission: z
     .object({
@@ -346,7 +484,7 @@ export const UsageInput = z.object({
 const ResultInput = z.object({
   requestId: z.string().trim().min(1).max(64),
   status: text(60).min(1),
-  roles: z.array(z.unknown()).catch([]).transform((a) => a.slice(0, 8)),
+  roles: z.array(z.unknown()).catch([]).transform((a) => a.slice(0, MAX_ROLES)),
   // One bad entry never drops the others; at most one row per provider is kept.
   usage: z
     .array(z.unknown())
@@ -368,6 +506,7 @@ export type CompleteOutcome =
   | "canceled"
   | "failed"
   | "already_recorded"
+  | "too_late"
   | "not_claimed"
   | "unknown_request";
 
@@ -391,9 +530,17 @@ async function completeOne(
   now: Date
 ): Promise<{ requestId: string; outcome: CompleteOutcome; drafts?: number }> {
   const requestId = r.requestId;
-  return prisma.$transaction(async (tx) => {
-    const [row] = await tx.$queryRaw<{ id: string; userId: string; status: string; claimedBy: string | null }[]>`
-      SELECT id, "userId", status, "claimedBy" FROM "public"."role_search_requests"
+  const pendingDeals: { dealId: string; profileId: string }[] = [];
+  const out = await prisma.$transaction(async (tx) => {
+    // The performer's lock (the one a click takes) before the row's, so the
+    // allowance read for a late completion cannot move. Only for a row already
+    // handed out: a claim holds queued rows while it waits for this lock.
+    const seen = await tx.roleSearchRequest.findUnique({ where: { id: requestId }, select: { userId: true, status: true } });
+    if (seen && (seen.status === "running" || seen.status === "failed")) {
+      await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${"role-search:" + seen.userId}))`;
+    }
+    const [row] = await tx.$queryRaw<{ id: string; userId: string; status: string; claimedBy: string | null; error: string | null; startedAt: Date | null }[]>`
+      SELECT id, "userId", status, "claimedBy", error, "startedAt" FROM "public"."role_search_requests"
       WHERE id = ${requestId} FOR UPDATE`;
     if (!row) return { requestId, outcome: "unknown_request" as const };
     // Round 9: what this search cost, whatever its outcome (a failed or timed-out
@@ -402,8 +549,22 @@ async function completeOne(
     const spent = row.claimedBy === executionId ? await recordUsage(tx, requestId, r.usage) : { costMicroUsd: 0, requests: 0 };
     const ceilingMicro = Math.round(searchCostCeilingUsd() * 1_000_000);
     if (spent.costMicroUsd > ceilingMicro) await flagOverCeiling(tx, requestId, spent.costMicroUsd, ceilingMicro, now);
-    if (["done", "failed", "canceled"].includes(row.status)) return { requestId, outcome: "already_recorded" as const };
-    if (row.status !== "running" || row.claimedBy !== executionId) return { requestId, outcome: "not_claimed" as const };
+    // Round 13: a completion that arrives after the 30-minute timeout, from the
+    // execution that claimed the search, is still recorded (roles and usage).
+    // Only the timeout's own mark reopens it: once recorded, a retry gets
+    // already_recorded, as for any other completion.
+    const late = row.status === "failed" && row.error === TIMEOUT_ERROR && row.claimedBy === executionId;
+    if (["done", "failed", "canceled"].includes(row.status) && !late) return { requestId, outcome: "already_recorded" as const };
+    if (!late && (row.status !== "running" || row.claimedBy !== executionId)) return { requestId, outcome: "not_claimed" as const };
+    // Round 13: more than 2 hours after the claim, or (once the timeout gave
+    // the place back) when the performer's other searches already fill the
+    // allowance: the cost above is kept, the roles are not.
+    const tooOld = row.startedAt !== null && row.startedAt.getTime() < now.getTime() - LATE_TTL_MS;
+    const found = r.status === "completed" || r.status === "no_verified_matches";
+    if (tooOld || (late && found && (await allowanceFull(tx, row.userId, now)))) {
+      if (!late) await tx.roleSearchRequest.update({ where: { id: requestId }, data: { status: "failed", completedAt: now, error: TIMEOUT_ERROR } });
+      return { requestId, outcome: "too_late" as const };
+    }
     if (r.status === "cost_ceiling") {
       await tx.roleSearchRequest.update({
         where: { id: requestId },
@@ -422,7 +583,7 @@ async function completeOne(
     if (r.status !== "completed" && r.status !== "no_verified_matches") {
       await tx.roleSearchRequest.update({
         where: { id: requestId },
-        data: { status: "failed", completedAt: now, error: r.status.replace(/[^a-z0-9_ -]/gi, "").slice(0, 80) || "failed" },
+        data: { status: "failed", completedAt: now, error: failureError(r.status) },
       });
       return { requestId, outcome: "failed" as const };
     }
@@ -442,8 +603,12 @@ async function completeOne(
         const dedupeKey = `n8n:${dedupe(role.sourceUrl + "|" + role.roleKey)}`;
         // ON CONFLICT DO NOTHING: two completions for the same role cannot
         // abort each other. The shared brief keeps no performer's draft.
-        const { draft: _personal, ...listing } = role;
+        // Round 13: score, reasons and briefing are about this performer too.
+        const { draft: _personal, briefing: _briefing, score: _score, reasons: _reasons, ...listing } = role;
         void _personal;
+        void _briefing;
+        void _score;
+        void _reasons;
         await tx.brief.createMany({
           data: [
             {
@@ -460,7 +625,10 @@ async function completeOne(
               endsOn: dayOrNull(role.endsOn),
               paid: role.pay?.paid ?? (role.pay?.rateUsd ? true : null),
               rateCents: role.pay?.rateUsd != null ? Math.round(role.pay.rateUsd * 100) : null,
+              payText: role.pay?.text ?? null,
               unionStatus: role.union ?? null,
+              deadline: dayOrNull(role.deadline),
+              deadlineText: role.deadline ?? null,
               raw: JSON.stringify(listing).slice(0, 20000),
               submission: JSON.stringify(role.submission ?? {}),
             },
@@ -480,6 +648,11 @@ async function completeOne(
             data: { submission: JSON.stringify(role.submission) },
           });
         }
+        // Round 13: a role first seen without its deadline gets it once.
+        if (role.deadline) {
+          await tx.brief.updateMany({ where: { id: brief.id, deadlineText: null }, data: { deadline: dayOrNull(role.deadline), deadlineText: role.deadline } });
+        }
+        // The n8n draft {subject, body} is for the Agental team (ApplicationDraft.note).
         const note = role.draft ? `${role.draft.subject}\n\n${role.draft.body}` : null;
         const existing = await tx.applicationDraft.findUnique({
           where: { profileId_briefId: { profileId: profile.id, briefId: brief.id } },
@@ -487,15 +660,19 @@ async function completeOne(
         });
         if (!existing) {
           // A draft the performer reviews. Nothing is sent or submitted.
-          await tx.applicationDraft.create({
+          const created = await tx.applicationDraft.create({
             data: {
               profileId: profile.id,
               briefId: brief.id,
               status: "DRAFT",
               note,
+              matchScore: role.score != null ? Math.round(role.score) : null,
+              matchReasons: JSON.stringify(role.reasons),
+              briefing: role.briefing,
               idempotencyKey: `n8n:${requestId}:${brief.id}`,
             },
           });
+          pendingDeals.push({ dealId: created.id, profileId: profile.id });
           drafts += 1;
         }
       }
@@ -517,9 +694,54 @@ async function completeOne(
         finishedAt: now,
       },
     });
-    await tx.roleSearchRequest.update({ where: { id: requestId }, data: { status: "done", completedAt: now } });
+    // Round 13: one "roles found" notification per search that found a role
+    // (the bell and the daily digest read it). Drafts from n8n no longer notify
+    // one by one (migration 20270110000000_round13_search_pipeline).
+    if (roles.length > 0) await notifyRolesFound(tx, row.userId, requestId, roles, now);
+    // A late completion clears the timeout mark: the search did finish.
+    await tx.roleSearchRequest.update({ where: { id: requestId }, data: { status: "done", completedAt: now, error: null } });
     return { requestId, outcome: roles.length ? ("done" as const) : ("no_matches" as const), drafts };
   }, TX);
+  // Round 13: each new role is a pending deal for the deals webhook (off unless configured; never throws).
+  for (const deal of pendingDeals) await enqueueDealPending(deal);
+  return out;
+}
+
+/** Do the performer's queued, running and used searches already fill the allowance? (A failed one is not among them.) */
+async function allowanceFull(tx: Tx, userId: string, now: Date): Promise<boolean> {
+  const { plan } = await getTalentPlan(userId, now, tx);
+  const u = await tx.user.findUnique({ where: { id: userId }, select: { searchPeriodStartedAt: true, searchQuotaResetAt: true } });
+  const start = u?.searchPeriodStartedAt ?? null;
+  const { held } = await heldSearches(tx, userId, periodActive(start, now) ? start : null, u?.searchQuotaResetAt);
+  return held.length >= allowanceFor(plan).count;
+}
+
+/**
+ * The short reason stored for a failed search: the workflow's status, letters,
+ * digits, spaces, dashes and underscores only. Never the timeout's own mark,
+ * which would let the completion be taken a second time.
+ */
+function failureError(status: string): string {
+  const v = status.replace(/[^a-z0-9_ -]/gi, "").slice(0, 80).trim() || "failed";
+  return v.toLowerCase() === TIMEOUT_ERROR ? "workflow timed out" : v;
+}
+
+/** One ROLE_FOUND per search, never twice (the row lock and this check). Titles in English for staff; the bell translates by kind. */
+async function notifyRolesFound(tx: Tx, userId: string, requestId: string, roles: RankedRole[], now: Date): Promise<void> {
+  const marker = `"search":${JSON.stringify(requestId)}`;
+  const already = await tx.notification.count({ where: { userId, kind: "ROLE_FOUND", payload: { contains: marker } } });
+  if (already > 0) return;
+  const names = roles.slice(0, MAX_ROLES).map((x) => `${x.role} · ${x.project}`.slice(0, 160));
+  await tx.notification.create({
+    data: {
+      userId,
+      kind: "ROLE_FOUND",
+      title: roles.length === 1 ? "New role found" : `${roles.length} new roles found`,
+      body: names.join(", ").slice(0, 500),
+      link: "/talents/app/candidatures",
+      payload: JSON.stringify({ search: requestId, count: roles.length, role: names[0], roles: names, at: now.toISOString() }),
+    },
+  });
 }
 
 /** "2026-12-01" (or a full ISO date) as a date at midnight UTC; anything else null. */

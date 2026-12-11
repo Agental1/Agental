@@ -55,15 +55,18 @@ export function nextSearchStart(starts: readonly Date[], now: Date, pace: Search
  * gap after they started (a slot waits the gap before its next start). A
  * failed or canceled search gives its slot back, as it gives back its place
  * in the allowance; the queue-time schedule counts the same rows.
+ *
+ * Round 13: one that spent money (`spent`) gives back its place in the
+ * allowance, but its slot still waits the gap: it cannot be relaunched at once.
  */
 export function busySlots(
-  searches: readonly { status: string; startedAt: Date | null }[],
+  searches: readonly { status: string; startedAt: Date | null; spent?: boolean }[],
   now: Date,
   pace: SearchPace
 ): number {
   const since = now.getTime() - pace.spacingMs;
   return searches.filter(
-    (r) => r.status === "running" || (r.status === "done" && r.startedAt && r.startedAt.getTime() > since)
+    (r) => r.status === "running" || ((r.status === "done" || r.spent) && r.startedAt && r.startedAt.getTime() > since)
   ).length;
 }
 

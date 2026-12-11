@@ -34,6 +34,19 @@ export function readSubmission(raw: string | null | undefined): Submission {
   }
 }
 
+/** Round 13: the stored match reasons (JSON string[]), read safely: at most 6, each at most 200 characters. */
+export function readReasons(raw: string | null | undefined): string[] {
+  let list: unknown = [];
+  try {
+    list = JSON.parse(raw || "[]");
+  } catch {
+    list = [];
+  }
+  return (Array.isArray(list) ? list : [])
+    .flatMap((x) => (typeof x === "string" && x.trim() ? [x.trim().slice(0, 200)] : []))
+    .slice(0, 6);
+}
+
 export function readAnswers(raw: string | null | undefined, count: number): string[] {
   let list: unknown = [];
   try {

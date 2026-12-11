@@ -54,6 +54,8 @@ describe.skipIf(!local)("n8n casting link", () => {
   beforeAll(async () => {
     restoreRun = await turnSearchesOn();
     vi.stubEnv("N8N_SHARED_SECRET", SECRET);
+    // The daily budget has its own tests (r13-search-review).
+    vi.stubEnv("SEARCH_DAILY_BUDGET_USD", "1000");
     // Nothing else may sit in the queue for these tests; other rows are parked and put back after.
     parked = await prisma.roleSearchRequest.findMany({ where: { status: { in: ["queued", "running"] } }, select: { id: true, status: true, startedAt: true, claimedBy: true } });
     await prisma.roleSearchRequest.updateMany({ where: { id: { in: parked.map((r) => r.id) } }, data: { status: "parked_by_test" } });
@@ -222,8 +224,12 @@ describe.skipIf(!local)("n8n casting link", () => {
   it("queues one scheduled search per six-hour window for an opted-in performer", async () => {
     const inWindow = { userId: auto, clientKey: { startsWith: "auto6h_" } };
     const before = await prisma.roleSearchRequest.count({ where: inWindow });
-    expect(await queueScheduledSearches(new Date("2027-01-01T01:00:00Z"), "staging")).toBeGreaterThanOrEqual(1);
-    await queueScheduledSearches(new Date("2027-01-01T05:00:00Z"), "staging"); // same window
+    // A window well past the 30-day period of the searches made above, relative to today
+    // (a fixed date stopped working once it came within 30 days).
+    const SIX_H = 6 * 60 * 60 * 1000;
+    const windowStart = Math.floor((Date.now() + 40 * 24 * 60 * 60 * 1000) / SIX_H) * SIX_H;
+    expect(await queueScheduledSearches(new Date(windowStart + 60 * 60 * 1000), "staging")).toBeGreaterThanOrEqual(1);
+    await queueScheduledSearches(new Date(windowStart + 5 * 60 * 60 * 1000), "staging"); // same window
     expect(await prisma.roleSearchRequest.count({ where: inWindow })).toBe(before + 1);
     // A scheduled search never stamps the click opt-in.
     expect((await prisma.user.findUniqueOrThrow({ where: { id: auto } })).agentsOptInAt).toBeNull();

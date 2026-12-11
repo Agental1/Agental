@@ -1,4 +1,5 @@
 import { toLocale } from "@/i18n/routing";
+import { searchFailureReason } from "@/domain/search-failure";
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { getTranslations, setRequestLocale } from "next-intl/server";
@@ -175,7 +176,17 @@ export default async function JobsAdminPage({
                             </span>
                           ))}
                     </td>
-                    <td className="max-w-[20rem] break-words p-3 text-fg-muted">{r.error ?? "-"}</td>
+                    <td className="max-w-[20rem] break-words p-3 text-fg-muted">
+                      {r.status === "failed" || r.status === "canceled" ? (
+                        <>
+                          {/* Round 13: the words the performer sees, then the stored error. */}
+                          <span className="block text-fg">{t(`admin.roleSearches.reasons.${searchFailureReason(r.status, r.error)}`)}</span>
+                          <span className="block font-mono text-xs">{r.error ?? "-"}</span>
+                        </>
+                      ) : (
+                        (r.error ?? "-")
+                      )}
+                    </td>
                   </tr>
                 ))}
               </tbody>

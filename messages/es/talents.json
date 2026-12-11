@@ -1070,7 +1070,17 @@
         "completed": "Resultados listos",
         "failed": "La búsqueda no se completó y no cuenta en tus búsquedas.",
         "canceled": "Esa búsqueda se canceló y no cuenta en tus búsquedas.",
-        "started": "Iniciada el {date}."
+        "started": "Iniciada el {date}.",
+        "reasons": {
+          "costCeiling": "Llegó al costo máximo que permitimos por búsqueda, así que la detuvimos.",
+          "timedOut": "Tardó demasiado, así que la detuvimos.",
+          "providerError": "Un servicio que usamos para buscar no respondió. Inténtalo más tarde.",
+          "noResults": "Esta vez no pudimos leer los sitios de casting.",
+          "ineligible": "Tu cuenta no podía hacer búsquedas en ese momento.",
+          "noProfile": "Tu perfil no estaba listo.",
+          "canceled": "Se canceló antes de empezar.",
+          "unknown": "Algo falló de nuestro lado."
+        }
       },
       "found": {
         "title": "Papeles encontrados para ti",
@@ -1156,7 +1166,11 @@
         "unpaid": "No remunerado",
         "paid": "Remunerado, importe no indicado",
         "moreDetails": "Ver más detalles",
-        "lessDetails": "Ocultar los detalles"
+        "lessDetails": "Ocultar los detalles",
+        "deadline": "Postular antes del",
+        "score": "Coincidencia: {score} %",
+        "whyItFits": "Por qué encaja contigo",
+        "briefing": "Tu briefing"
       },
       "states": {
         "label": "Tus búsquedas"

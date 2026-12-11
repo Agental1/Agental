@@ -455,6 +455,16 @@
         "tokens": "Tokens",
         "cost": "Coût",
         "column": "Coût"
+      },
+      "reasons": {
+        "costCeiling": "Plafond de coût atteint",
+        "timedOut": "Délai dépassé",
+        "providerError": "Erreur du fournisseur",
+        "noResults": "Aucun résultat des sources",
+        "ineligible": "Non éligible",
+        "noProfile": "Pas de profil",
+        "canceled": "Annulée",
+        "unknown": "Autre"
       }
     },
     "accounts": {
@@ -944,7 +954,26 @@
         "confirm": "Je confirme : les recherches en attente vont démarrer, et chaque recherche coûte de l'argent dans les plafonds affichés.",
         "needConfirm": "Coche la case de confirmation pour lancer les recherches.",
         "turnOn": "Activer",
-        "turnOff": "Désactiver"
+        "turnOff": "Désactiver",
+        "isListed": "Comptes de la liste uniquement, depuis {since}.",
+        "modes": {
+          "off": "Désactivé",
+          "allowlist": "Comptes de la liste uniquement",
+          "on": "Activé"
+        },
+        "modeHints": {
+          "off": "Les recherches attendent dans la file. Rien n'est envoyé à n8n et rien ne coûte.",
+          "allowlist": "Seules les recherches des comptes de la liste ci-dessous démarrent. Un compte de la liste tourne même en mode test ; toutes les autres vérifications s'appliquent.",
+          "on": "Toute recherche éligible démarre, dans les créneaux de chaque formule. Le mode test ne lance toujours que les comptes Test (et ceux de la liste)."
+        },
+        "save": "Enregistrer",
+        "allowlistTitle": "Comptes de la liste",
+        "allowlistLead": "Comptes dont les recherches tournent en mode \"Comptes de la liste uniquement\" (et en mode test). Une adresse par ligne ; une entrée sha256 enregistrée reste masquée.",
+        "hidden": "{count, plural, one {# adresse enregistrée (masquée)} other {# adresses enregistrées (masquées)}}",
+        "none": "La liste ne contient aucune adresse en clair.",
+        "remove": "Retirer",
+        "add": "Ajouter des adresses (une par ligne)",
+        "addButton": "Ajouter"
       },
       "access": {
         "title": "Les recherches IA sont ouvertes à",
@@ -1184,7 +1213,12 @@
         "Votre agent IA dans Messages répond à vos questions, et l’équipe Agental est là aussi."
       ],
       "welcomeCta": "Ouvrir votre tableau de bord",
-      "welcomeWhy": "Vous recevez cet e-mail une seule fois, après la confirmation de votre adresse. Les conseils et nouveautés restent désactivés sauf si vous les activez."
+      "welcomeWhy": "Vous recevez cet e-mail une seule fois, après la confirmation de votre adresse. Les conseils et nouveautés restent désactivés sauf si vous les activez.",
+      "limelightLink": "Votre page Limelight"
+    },
+    "limelightAgent": {
+      "subject": "Demande Limelight",
+      "intro": "Votre demande Limelight est bien arrivée (référence {reference}). Nous vous répondrons ici, dans Messages, et par e-mail."
     }
   },
   "unsubscribe": {

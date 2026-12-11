@@ -1070,7 +1070,17 @@
         "completed": "Risultati pronti",
         "failed": "La ricerca non è andata a buon fine e non conta tra le tue ricerche.",
         "canceled": "La ricerca è stata annullata e non conta tra le tue ricerche.",
-        "started": "Iniziata il {date}."
+        "started": "Iniziata il {date}.",
+        "reasons": {
+          "costCeiling": "Ha raggiunto il costo massimo previsto per una ricerca, quindi l'abbiamo fermata.",
+          "timedOut": "Ci ha messo troppo, quindi l'abbiamo fermata.",
+          "providerError": "Un servizio che usiamo per cercare non ha risposto. Riprova più tardi.",
+          "noResults": "Questa volta non siamo riusciti a leggere i siti di casting.",
+          "ineligible": "In quel momento il tuo account non poteva avviare ricerche.",
+          "noProfile": "Il tuo profilo non era pronto.",
+          "canceled": "È stata annullata prima di iniziare.",
+          "unknown": "Qualcosa è andato storto da parte nostra."
+        }
       },
       "found": {
         "title": "Ruoli trovati per te",
@@ -1156,7 +1166,11 @@
         "unpaid": "Non pagato",
         "paid": "Pagato, importo non indicato",
         "moreDetails": "Più dettagli",
-        "lessDetails": "Nascondi i dettagli"
+        "lessDetails": "Nascondi i dettagli",
+        "deadline": "Candidarsi entro",
+        "score": "Corrispondenza: {score}%",
+        "whyItFits": "Perché fa per te",
+        "briefing": "Il tuo briefing"
       },
       "states": {
         "label": "Le tue ricerche"

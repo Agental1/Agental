@@ -917,6 +917,12 @@ model Brief {
   paid         Boolean?
   rateCents    Int?
   unionStatus  String?
+  /// Round 13: the application deadline as a date, when the listing gives one.
+  deadline     DateTime?
+  /// Round 13: the deadline as the workflow wrote it ("2027-01-05", "Rolling").
+  deadlineText String?
+  /// Round 13: pay as the listing words it ("$600 flat plus usage"), when no single rate is given.
+  payText      String?
   requirements String    @default("{}") // JSON, validated by src/domain/workflow/brief.ts
   // What the role asks applicants to send: {"questions":[...],"videos":[...]}
   // (src/domain/application-response.ts). "{}" when it asks for nothing.
@@ -977,6 +983,11 @@ model ApplicationDraft {
   acceptedAt     DateTime?
   submittedAt    DateTime?
   note           String?
+  /// Round 13: from the role search, about this performer: match score (0 to
+  /// 100), why it fits (JSON string[], at most 6) and a short briefing.
+  matchScore     Int?
+  matchReasons   String    @default("[]")
+  briefing       String?
   idempotencyKey String    @unique
   reviewDecision String?
   reviewReason   String?

@@ -19,6 +19,8 @@ export interface BrandedEmail {
   paragraphs: string[];
   items?: { title: string; detail?: string | null }[];
   cta: { label: string; url: string };
+  /** Round 13: the performer's published Limelight page, one quiet line under the button. */
+  link?: { label: string; url: string } | null;
   footer: { why: string; unsubscribeLabel: string; unsubscribeUrl: string; settingsLabel: string; settingsUrl: string; signature: string };
   base: string;
 }
@@ -41,6 +43,7 @@ export function brandedEmail(e: BrandedEmail): { subject: string; text: string; 
   const locale = toLocale(e.locale);
   const x = escapeHtml;
   const cta = safeUrl(e.cta.url);
+  const link = e.link ? safeUrl(e.link.url) : "";
   const unsub = safeUrl(e.footer.unsubscribeUrl);
   const settings = safeUrl(e.footer.settingsUrl);
   const home = safeUrl(`${e.base}/${locale}`);
@@ -52,6 +55,7 @@ export function brandedEmail(e: BrandedEmail): { subject: string; text: string; 
     ...e.paragraphs.flatMap((p) => [p, ""]),
     ...(e.items?.length ? [...e.items.map((i) => `- ${i.title}${i.detail ? ` (${i.detail})` : ""}`), ""] : []),
     `${e.cta.label}: ${cta}`,
+    ...(link ? [`${e.link!.label}: ${link}`] : []),
     "",
     e.footer.signature,
     "",
@@ -91,6 +95,7 @@ export function brandedEmail(e: BrandedEmail): { subject: string; text: string; 
     ...e.paragraphs.map((p) => `<p style="margin:0 0 16px">${x(p)}</p>`),
     items,
     `<p style="margin:8px 0 24px"><a href="${x(cta)}" style="display:inline-block;padding:14px 24px;border-radius:999px;background:${ACCENT};color:#FFFFFF;font-weight:bold;text-decoration:none">${x(e.cta.label)}</a></p>`,
+    ...(link ? [`<p style="margin:0 0 24px;font-size:14px;color:${MUTED}">${x(e.link!.label)}: <a href="${x(link)}" style="color:${ACCENT}">${x(link)}</a></p>`] : []),
     `<p style="margin:0">${x(e.footer.signature)}</p>`,
     "</td></tr>",
     `<tr><td style="padding:24px 8px 0;font-size:13px;line-height:1.5;color:${MUTED}">`,
