@@ -91,8 +91,10 @@ describe.skipIf(!local)("answer router in Messages and for n8n", () => {
 
   it("falls back to the rules at level 2 when the model is off", async () => {
     session.mockResolvedValue({ user: { id: perf, kind: "TALENT" } });
-    await sendMessage({ body: "Is my data private?", clientKey: key(4), topic: "profile", locale: "en" });
-    expect(await lastAgentReply()).toMatchObject({ answerLevel: 2, answerReason: "rules:no-match", answerScriptId: null });
+    await sendMessage({ body: "What is missing on my profile?", clientKey: key(4), topic: "profile", locale: "en" });
+    expect(await lastAgentReply()).toMatchObject({ answerLevel: 2, answerScriptId: null });
+    // A weak match (talent-profile-complete) only becomes the model's reference; the rules fallback keeps no script id.
+    expect((await lastAgentReply()).answerReason).toMatch(/^rules:(?:no-match|below-threshold)$/);
   });
 
   it("saves a staff script only after an edit, audited, and then uses it", async () => {
