@@ -42,19 +42,22 @@ describe("answer library (docs/ANSWERS.md)", () => {
     expect(validateEntries(entries)).toEqual([]);
   });
 
-  it("holds the eight seed entries", () => {
-    expect(FILE_SCRIPTS.map((e) => e.id).sort()).toEqual(
-      [
-        "casting-how-matching-works",
-        "casting-post-a-role",
-        "casting-pricing-beta",
-        "talent-accept-decline",
-        "talent-searches-left",
-        "talent-talk-to-human",
-        "talent-what-is-agental",
-        "talent-when-search-runs",
-      ].sort()
-    );
+  it("keeps the eight seed entries, with unique ids prefixed talent- or casting-", () => {
+    const ids = FILE_SCRIPTS.map((e) => e.id);
+    for (const id of [
+      "casting-how-matching-works",
+      "casting-post-a-role",
+      "casting-pricing-beta",
+      "talent-accept-decline",
+      "talent-searches-left",
+      "talent-talk-to-human",
+      "talent-what-is-agental",
+      "talent-when-search-runs",
+    ]) {
+      expect(ids).toContain(id);
+    }
+    expect(new Set(ids).size).toBe(ids.length);
+    for (const id of ids) expect(id).toMatch(/^(?:talent|casting)-/);
   });
 
   it("keeps the facts: partner agency in the future, no promise, no em dash", () => {
@@ -136,9 +139,10 @@ describe("answer router", () => {
   });
 
   it("passes the closest script as reference when it is not confident", () => {
-    const r = route("What commission does Agental take on bookings?");
-    expect(r.level).toBe(2);
+    const r = route("Tell me about my account");
+    expect(r).toMatchObject({ level: 2, reason: "below-threshold", scriptId: "talent-what-is-agental" });
     expect(r.translate).toBeUndefined();
+    expect(route("What commission does Agental take on bookings?")).toMatchObject({ level: 1, scriptId: "talent-representation-commission" });
   });
 
   it("goes to level 2 with nothing when nothing is close", () => {

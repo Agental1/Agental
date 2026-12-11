@@ -312,7 +312,7 @@ triggers:
 - les paiements sont-ils ouverts
 answer: Agental is in beta, and payments are not open yet, so no plan can be paid for at the
   moment. You can read the representation agreement now and sign it once a licensed partner agency
-  is in place. Payments stay off until the company exists.
+  will be in place. Payments stay off until the company exists.
 answer.fr: Agental est en bêta, et les paiements ne sont pas encore ouverts : aucun plan ne peut
   être payé pour le moment. Tu peux lire l'accord de représentation dès maintenant et le signer une
   fois qu'une agence partenaire agréée sera en place. Les paiements restent désactivés tant que la

@@ -91,7 +91,7 @@ describe.skipIf(!local)("answer router in Messages and for n8n", () => {
 
   it("falls back to the rules at level 2 when the model is off", async () => {
     session.mockResolvedValue({ user: { id: perf, kind: "TALENT" } });
-    await sendMessage({ body: "What is missing on my profile?", clientKey: key(4), topic: "profile", locale: "en" });
+    await sendMessage({ body: "Is my data private?", clientKey: key(4), topic: "profile", locale: "en" });
     expect(await lastAgentReply()).toMatchObject({ answerLevel: 2, answerReason: "rules:no-match", answerScriptId: null });
   });
 

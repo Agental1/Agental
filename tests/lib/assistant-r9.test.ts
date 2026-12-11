@@ -100,11 +100,14 @@ describe.skipIf(!local)("round 9 assistant", () => {
   });
 
   it("round 13: level 2 passes the closest script as approved reference, level 1 skips the model", async () => {
-    const res = await answerMessage({ userId: ids.sam, topic: "other", question: "What commission does Agental take on bookings?", locale: "en", history: [], requestId: `${P}m13a` });
+    const res = await answerMessage({ userId: ids.sam, topic: "other", question: "Tell me about my account", locale: "en", history: [], requestId: `${P}m13a` });
     expect(res).toMatchObject({ level: 2, scriptId: "talent-what-is-agental" });
     expect(calls[0].system).toContain("APPROVED REFERENCE");
     expect(calls[0].system).toContain("licensed partner agency will hold representation");
     calls.length = 0;
+    const commission = await answerMessage({ userId: ids.sam, topic: "other", question: "What commission does Agental take on bookings?", locale: "en", history: [], requestId: `${P}m13d` });
+    expect(commission).toMatchObject({ level: 1, scriptId: "talent-representation-commission", source: "rules" });
+    expect(calls).toHaveLength(0);
     const scripted = await answerMessage({ userId: ids.sam, topic: "other", question: "What is Agental?", locale: "en", history: [], requestId: `${P}m13b` });
     expect(scripted).toMatchObject({ level: 1, scriptId: "talent-what-is-agental", source: "rules" });
     expect(calls).toHaveLength(0);
