@@ -13,6 +13,7 @@ import { workflowMode, type WorkflowMode } from "@/domain/workflow/eligibility";
 import type { ProfileFacts } from "@/domain/workflow/profile";
 import { isHashedEntry } from "@/domain/onboarding-chat-switch";
 import type { RunSetting } from "@/domain/search-run-switch";
+import { enqueueDealPending } from "@/lib/n8n/deals";
 
 /**
  * The link between the app and the n8n "Beta V2" casting workflow (round 7,
@@ -438,7 +439,8 @@ async function completeOne(
   now: Date
 ): Promise<{ requestId: string; outcome: CompleteOutcome; drafts?: number }> {
   const requestId = r.requestId;
-  return prisma.$transaction(async (tx) => {
+  const pendingDeals: { dealId: string; profileId: string }[] = [];
+  const out = await prisma.$transaction(async (tx) => {
     const [row] = await tx.$queryRaw<{ id: string; userId: string; status: string; claimedBy: string | null; error: string | null }[]>`
       SELECT id, "userId", status, "claimedBy", error FROM "public"."role_search_requests"
       WHERE id = ${requestId} FOR UPDATE`;
@@ -550,7 +552,7 @@ async function completeOne(
         });
         if (!existing) {
           // A draft the performer reviews. Nothing is sent or submitted.
-          await tx.applicationDraft.create({
+          const created = await tx.applicationDraft.create({
             data: {
               profileId: profile.id,
               briefId: brief.id,
@@ -562,6 +564,7 @@ async function completeOne(
               idempotencyKey: `n8n:${requestId}:${brief.id}`,
             },
           });
+          pendingDeals.push({ dealId: created.id, profileId: profile.id });
           drafts += 1;
         }
       }
@@ -591,6 +594,9 @@ async function completeOne(
     await tx.roleSearchRequest.update({ where: { id: requestId }, data: { status: "done", completedAt: now, error: null } });
     return { requestId, outcome: roles.length ? ("done" as const) : ("no_matches" as const), drafts };
   }, TX);
+  // Round 13: each new role is a pending deal for the deals webhook (off unless configured; never throws).
+  for (const deal of pendingDeals) await enqueueDealPending(deal);
+  return out;
 }
 
 /**
