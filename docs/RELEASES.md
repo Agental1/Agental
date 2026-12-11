@@ -86,6 +86,10 @@ Every version that goes live on agental.co gets a version number, a git tag and 
 
 Google sign-in: the button is live and reaches Google's account screen. The Google app is still in Testing with no test users, so nobody can finish signing in yet; publishing needs a privacy-policy page (see `docs/HANDOFF.md`).
 
+## Before round 13
+
+The live site before round 13 is **Version 79** (tag `before-round-13`, deployment `agental-p7gm99q7h-agentalco.vercel.app`). To undo the whole of round 13, say "go back to the version tagged before-round-13" (`vercel promote agental-p7gm99q7h-agentalco.vercel.app`). n8n before round 13: `n8n/backups/beta-v2-direct-replies-2026-12-10.json` and `n8n/backups/beta-v2-2026-12-10.json` (kept outside this public repository, in the parent folder on the Mac).
+
 ## Before round 12.1
 
 The live site before round 12.1 is **Version 77** (tag `before-round-12-1`, deployment `agental-1w6lk52so-agentalco.vercel.app`). To undo the whole of round 12.1, say "go back to Version 77" (`vercel promote agental-1w6lk52so-agentalco.vercel.app`).
