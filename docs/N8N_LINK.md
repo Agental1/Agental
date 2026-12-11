@@ -64,6 +64,70 @@ Rules the code enforces:
   listed in Admin, Messages, "Waiting for the Agental team". Only Gmail ids and reasons are
   stored.
 
+## Round 13: the casting contract as of group 1
+
+**Claim** `POST /api/n8n/casting/claim` `{ limit, executionId }` answers
+
+```json
+{ "jobs": [{ "requestId": "...", "profile": { "id": "...", "country": "US", "...": "..." } }],
+  "scheduled": 0, "canceled": 0, "mode": "staging", "run": "allowlist",
+  "limits": { "costCeilingUsd": 0.5, "maxRoles": 8 } }
+```
+
+`limits` is in every answer, also the empty ones (`paused: true`, or `running: false` while
+"Run searches" is off). The workflow must stop a search at `costCeilingUsd` and send at most
+`maxRoles` roles (more are cut).
+
+**"Run searches"** (Admin > Controls, AppSetting `search.run`, `{ mode, allowlist }`):
+`off` (default; also what a missing or unreadable value means), `allowlist` (only the searches
+of the listed accounts are handed out), `on` (every eligible search). Entries are an email or
+`sha256:<hex of the lowercased email>`. A listed real account runs in test mode
+(`WORKFLOW_MODE` unset) even though it is not marked Test; every other check (verified email,
+adult, 100% profile, opt-in, not spam, staff or revoked) still applies, unlisted real accounts
+still wait in test mode, and a Test account never runs in live, listed or not. Every change is
+audited (`admin.searchRun.off|listedOnly|on`, `admin.searchRun.allowlist`, hashed entries
+counted, never written).
+
+**Completion** `POST /api/n8n/casting/complete` `{ executionId, results: [{ requestId, status,
+roles, usage }] }`. `status`: `completed`, `no_verified_matches`, `cost_ceiling` (failed with
+the ceiling mark, the partial `usage` is recorded), `ineligible_pilot` (canceled), anything
+else is a failure with that short reason. One role may carry:
+
+```json
+{ "rank": 1, "roleKey": "project|role", "project": "...", "role": "...",
+  "sourceUrl": "https://www.backstage.com/...",
+  "city": "Los Angeles", "remote": false, "category": "film",
+  "deadline": "2027-02-01",
+  "score": 87,
+  "reasons": ["Plays the age range", "Lives in the city"],
+  "briefing": "A short note for this performer, at most 1500 characters.",
+  "draft": { "subject": "...", "body": "...", "route": "email" },
+  "production": "...", "description": "...", "startsOn": "2027-01-10", "endsOn": "2027-01-14",
+  "pay": { "paid": true, "rateUsd": 250, "text": "$250 a day" }, "union": "SAG-AFTRA",
+  "submission": { "questions": ["..."], "videos": ["..."] } }
+```
+
+- `score` 0 to 100 (rounded; out of range is dropped, the role kept). `reasons` at most 6
+  (more are cut), each at most 200 characters. `briefing` at most 1500 characters (longer is
+  cut). `deadline` a date (`YYYY-MM-DD`, shown as a date) or a short text such as "Rolling"
+  (at most 80 characters, shown as written).
+- Score, reasons and briefing are stored on the performer's `ApplicationDraft` (never on the
+  shared `Brief`); the deadline on the `Brief`. The performer sees them on the role card and
+  under "Get more details". `draft {subject, body}` stays the team's note on the draft.
+- The source host allow-list is unchanged (the five casting sites); any other host drops the role.
+- **Late completion.** A completion that arrives after the 30-minute timeout, from the
+  execution that claimed the search, is recorded (roles, drafts, usage) and the search becomes
+  done. From any other execution it answers `already_recorded` and writes nothing. Once
+  recorded, a retry answers `already_recorded`: one WorkflowRun, one draft per role, one
+  AiUsage row per provider.
+- **Roles found.** A completion with at least one role writes one `ROLE_FOUND` notification for
+  the search (payload `{ search, count, role, roles }`), once; drafts written by a search no
+  longer notify one by one (other drafts still do, through the trigger). The bell and the daily
+  digest read it.
+- **Failed and canceled searches** are shown to the performer for a week with a reason in plain
+  words (cost ceiling, timed out, provider error, no results, not eligible, no profile,
+  canceled, other), never the stored error; Admin > AI searches shows both.
+
 ## Variables (Vercel, Preview first; the owner pastes them)
 
 | Name | Value |

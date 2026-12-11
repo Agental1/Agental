@@ -455,6 +455,16 @@
         "tokens": "Token",
         "cost": "费用",
         "column": "费用"
+      },
+      "reasons": {
+        "costCeiling": "达到费用上限",
+        "timedOut": "超时",
+        "providerError": "服务商错误",
+        "noResults": "来源无结果",
+        "ineligible": "不符合条件",
+        "noProfile": "无资料",
+        "canceled": "已取消",
+        "unknown": "其他"
       }
     },
     "accounts": {
@@ -944,7 +954,26 @@
         "confirm": "我确认：排队的搜索将开始，每次搜索都会在所示上限内产生费用。",
         "needConfirm": "请勾选确认框以开始运行搜索。",
         "turnOn": "开启",
-        "turnOff": "关闭"
+        "turnOff": "关闭",
+        "isListed": "仅限列表中的账户，自 {since} 起。",
+        "modes": {
+          "off": "关闭",
+          "allowlist": "仅限列表中的账户",
+          "on": "开启"
+        },
+        "modeHints": {
+          "off": "搜索在队列中等待。不会向 n8n 发送任何内容，也不产生费用。",
+          "allowlist": "只有下方列表中账户的搜索会开始。列表中的账户在测试模式下也会运行；其他所有检查照常适用。",
+          "on": "所有符合条件的搜索都会在各方案的名额内开始。测试模式仍只运行 Test 账户（以及列表中的账户）。"
+        },
+        "save": "保存",
+        "allowlistTitle": "列表中的账户",
+        "allowlistLead": "在\"仅限列表中的账户\"（以及测试模式）下运行搜索的账户。每行一个邮箱；已保存的 sha256 条目保持隐藏。",
+        "hidden": "{count, plural, other {# 个已保存地址（隐藏）}}",
+        "none": "列表中没有可显示的地址。",
+        "remove": "移除",
+        "add": "添加地址（每行一个）",
+        "addButton": "添加"
       },
       "access": {
         "title": "AI 搜索开放对象",

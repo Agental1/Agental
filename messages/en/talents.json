@@ -1070,7 +1070,17 @@
         "completed": "Results are in",
         "failed": "That search did not go through, and it does not count against your searches.",
         "canceled": "That search was canceled and does not count against your searches.",
-        "started": "Started {date}."
+        "started": "Started {date}.",
+        "reasons": {
+          "costCeiling": "It reached the most we let one search cost, so we stopped it.",
+          "timedOut": "It took too long, so we stopped it.",
+          "providerError": "A service we search with did not answer. Try again later.",
+          "noResults": "We could not read the casting sites this time.",
+          "ineligible": "Your account could not run searches at that moment.",
+          "noProfile": "Your profile was not ready.",
+          "canceled": "It was canceled before it started.",
+          "unknown": "Something went wrong on our side."
+        }
       },
       "found": {
         "title": "Roles found for you",
@@ -1156,7 +1166,11 @@
         "unpaid": "Unpaid",
         "paid": "Paid, amount not given",
         "moreDetails": "Get more details",
-        "lessDetails": "Hide the details"
+        "lessDetails": "Hide the details",
+        "deadline": "Apply by",
+        "score": "Match: {score}%",
+        "whyItFits": "Why it fits you",
+        "briefing": "Your briefing"
       },
       "states": {
         "label": "Your searches"

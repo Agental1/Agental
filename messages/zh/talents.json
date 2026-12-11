@@ -1070,7 +1070,17 @@
         "completed": "结果已出",
         "failed": "该搜索未能完成，不计入你的搜索次数。",
         "canceled": "该搜索已取消，不计入你的搜索次数。",
-        "started": "开始于 {date}。"
+        "started": "开始于 {date}。",
+        "reasons": {
+          "costCeiling": "已达到单次搜索允许的费用上限，因此已停止。",
+          "timedOut": "耗时过长，因此已停止。",
+          "providerError": "我们用于搜索的服务没有响应。请稍后再试。",
+          "noResults": "这次我们无法读取选角网站。",
+          "ineligible": "当时您的账户无法运行搜索。",
+          "noProfile": "您的资料尚未准备好。",
+          "canceled": "在开始前已取消。",
+          "unknown": "我们这边出了问题。"
+        }
       },
       "found": {
         "title": "为你找到的角色",
@@ -1156,7 +1166,11 @@
         "unpaid": "无报酬",
         "paid": "有报酬，金额未注明",
         "moreDetails": "查看更多详情",
-        "lessDetails": "隐藏详情"
+        "lessDetails": "隐藏详情",
+        "deadline": "申请截止",
+        "score": "匹配度：{score}%",
+        "whyItFits": "为什么适合您",
+        "briefing": "您的简报"
       },
       "states": {
         "label": "你的搜索"

@@ -455,6 +455,16 @@
         "tokens": "Tokens",
         "cost": "Cost",
         "column": "Cost"
+      },
+      "reasons": {
+        "costCeiling": "Cost ceiling reached",
+        "timedOut": "Timed out",
+        "providerError": "Provider error",
+        "noResults": "No results from the sources",
+        "ineligible": "Not eligible",
+        "noProfile": "No profile",
+        "canceled": "Canceled",
+        "unknown": "Other"
       }
     },
     "accounts": {
@@ -944,7 +954,26 @@
         "confirm": "I confirm: queued searches will start, and each search costs money within the caps shown.",
         "needConfirm": "Tick the confirmation box to start running searches.",
         "turnOn": "Turn on",
-        "turnOff": "Turn off"
+        "turnOff": "Turn off",
+        "isListed": "Listed accounts only, since {since}.",
+        "modes": {
+          "off": "Off",
+          "allowlist": "Listed accounts only",
+          "on": "On"
+        },
+        "modeHints": {
+          "off": "Searches wait in the queue. Nothing is sent to n8n and nothing costs money.",
+          "allowlist": "Only the searches of the accounts in the list below start. A listed account runs even in test mode; every other check still applies.",
+          "on": "Every eligible search starts, within each plan's slots. Test mode still runs Test accounts only (plus listed accounts)."
+        },
+        "save": "Save",
+        "allowlistTitle": "Listed accounts",
+        "allowlistLead": "Accounts whose searches run in \"Listed accounts only\" (and in test mode). One email per line; a saved sha256 entry stays hidden.",
+        "hidden": "{count, plural, one {# saved address (hidden)} other {# saved addresses (hidden)}}",
+        "none": "The list holds no plain addresses.",
+        "remove": "Remove",
+        "add": "Add addresses (one per line)",
+        "addButton": "Add"
       },
       "access": {
         "title": "AI searches are open to",

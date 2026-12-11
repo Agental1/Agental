@@ -14,8 +14,9 @@ import { PlanB2C } from "@/domain/enums";
 import { EMAIL_CATEGORIES } from "@/lib/email-unsubscribe";
 import { workflowMode } from "@/domain/workflow/eligibility";
 import { smsConfig } from "@/lib/sms";
-import { setEmailApprovalForm, setEmailGateForm, setOnboardingChatModeForm, setPauseForm, setRunSearchesForm, setSearchAccessForm, updateOnboardingChatAllowlistForm } from "@/app/actions/admin-controls";
+import { setEmailApprovalForm, setEmailGateForm, setOnboardingChatModeForm, setPauseForm, setRunSearchesForm, setSearchAccessForm, updateOnboardingChatAllowlistForm, updateSearchRunAllowlistForm } from "@/app/actions/admin-controls";
 import { allowlistForDisplay, CHAT_MODES } from "@/domain/onboarding-chat-switch";
+import { RUN_MODES } from "@/domain/search-run-switch";
 import { adminDateTime, dateTime } from "@/lib/format";
 import { Badge } from "@/components/ui/badge";
 
@@ -38,6 +39,7 @@ export default async function ControlsPage({ params, searchParams }: { params: P
   const sp = await searchParams;
   const [approved, pause, access, ai, gate, run, chatSetting] = await Promise.all([approvedEmailCategories(), pauseState(), searchAccess(), aiAccountStates(), emailGateState(), searchRunState(), onboardingChatSetting()]);
   const chatList = allowlistForDisplay(chatSetting.allowlist);
+  const runList = allowlistForDisplay(run.allowlist);
   const canSendCodes = emailCodeAvailable();
   const usd = (cents: number | null) =>
     cents === null ? null : new Intl.NumberFormat(locale, { style: "currency", currency: "USD" }).format(cents / 100);
@@ -79,26 +81,60 @@ export default async function ControlsPage({ params, searchParams }: { params: P
         </h2>
         <p className="max-w-3xl text-sm text-fg-muted">{t(`${c}.run.lead`)}</p>
         <p className="text-sm font-bold">
-          {run.running
-            ? t(`${c}.run.isOn`, { since: run.since ? dateTime(new Date(run.since), locale) : "" })
-            : t(`${c}.run.isOff`)}
+          {run.mode === "off"
+            ? t(`${c}.run.isOff`)
+            : t(run.mode === "on" ? `${c}.run.isOn` : `${c}.run.isListed`, { since: run.since ? dateTime(new Date(run.since), locale) : "" })}
         </p>
         {sp.runConfirm && (
           <p role="alert" className="text-sm font-bold text-danger">{t(`${c}.run.needConfirm`)}</p>
         )}
         <form action={setRunSearchesForm} className="space-y-3">
           <input type="hidden" name="locale" value={locale} />
-          <input type="hidden" name="running" value={run.running ? "0" : "1"} />
-          {!run.running && (
-            <label className="flex items-start gap-2 text-sm">
-              <input type="checkbox" name="confirm" value="yes" className="mt-1" />
-              <span>{t(`${c}.run.confirm`)}</span>
-            </label>
-          )}
-          <button className={`h-11 rounded-full px-6 text-sm font-bold ${run.running ? "border border-border-strong text-fg" : "bg-accent text-[var(--accent-fg)]"}`}>
-            {run.running ? t(`${c}.run.turnOff`) : t(`${c}.run.turnOn`)}
-          </button>
+          <fieldset className="space-y-2">
+            <legend className="sr-only">{t(`${c}.run.title`)}</legend>
+            {RUN_MODES.map((m) => (
+              <label key={m} className="flex cursor-pointer items-start gap-2 rounded-sedan border border-border bg-surface p-3 text-sm">
+                <input type="radio" name="mode" value={m} defaultChecked={run.mode === m} className="mt-1" />
+                <span>
+                  <span className="font-bold">{t(`${c}.run.modes.${m}`)}</span>
+                  <span className="block text-fg-muted">{t(`${c}.run.modeHints.${m}`)}</span>
+                </span>
+              </label>
+            ))}
+          </fieldset>
+          <label className="flex items-start gap-2 text-sm">
+            <input type="checkbox" name="confirm" value="yes" className="mt-1" />
+            <span>{t(`${c}.run.confirm`)}</span>
+          </label>
+          <button className="h-11 rounded-full bg-accent px-6 text-sm font-bold text-[var(--accent-fg)]">{t(`${c}.run.save`)}</button>
         </form>
+        <div className="space-y-2">
+          <h3 className="font-bold">{t(`${c}.run.allowlistTitle`)}</h3>
+          <p className="max-w-3xl text-sm text-fg-muted">{t(`${c}.run.allowlistLead`)}</p>
+          {runList.hidden > 0 && <p className="text-sm">{t(`${c}.run.hidden`, { count: runList.hidden })}</p>}
+          {runList.plain.length === 0 ? (
+            <p className="text-sm text-fg-muted">{t(`${c}.run.none`)}</p>
+          ) : (
+            <ul className="space-y-1">
+              {runList.plain.map((email) => (
+                <li key={email} className="flex items-center gap-3 text-sm">
+                  <span>{email}</span>
+                  <form action={updateSearchRunAllowlistForm}>
+                    <input type="hidden" name="locale" value={locale} />
+                    <input type="hidden" name="remove" value={email} />
+                    <button className="text-danger hover:underline">{t(`${c}.run.remove`)}</button>
+                  </form>
+                </li>
+              ))}
+            </ul>
+          )}
+          <form action={updateSearchRunAllowlistForm} className="space-y-2">
+            <input type="hidden" name="locale" value={locale} />
+            <label className="block text-sm font-bold" htmlFor="run-allow-add">{t(`${c}.run.add`)}</label>
+            <textarea id="run-allow-add" name="add" rows={3} className="w-full max-w-md rounded-sedan border border-border bg-bg p-2 text-sm" />
+            <button className="h-9 rounded-sedan bg-accent px-3 text-sm font-bold text-[var(--accent-fg)]">{t(`${c}.run.addButton`)}</button>
+          </form>
+        </div>
       </section>
 
       <section aria-labelledby="access" className={`space-y-4 rounded-sedan border p-5 ${access === "all_verified" ? "border-accent bg-accent-soft/30" : "border-border bg-surface"}`}>

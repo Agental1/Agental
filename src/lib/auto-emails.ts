@@ -246,18 +246,31 @@ export async function runAutoEmails(
     if (claimed.count !== 1) continue;
     const ids = list.map((n) => n.id);
     await prisma.notification.updateMany({ where: { id: { in: ids }, emailedAt: null }, data: { emailedAt: now } });
-    const titles = list.slice(0, 8).map((n) => {
+    // Round 13: a search's notification lists all its roles (`roles`); older ones name one (`role`).
+    const titles = list
+      .flatMap((n) => {
+        try {
+          const p = JSON.parse(n.payload) as { role?: unknown; roles?: unknown };
+          const all = Array.isArray(p.roles) ? p.roles : [p.role];
+          return all.map((role) => (typeof role === "string" && role.trim() ? role.trim().slice(0, 120) : null));
+        } catch {
+          return [null];
+        }
+      })
+      .slice(0, 8);
+    // A search's notification counts its roles (`count`); any other counts one.
+    const roleCount = list.reduce((a, n) => {
       try {
-        const role = (JSON.parse(n.payload) as { role?: unknown }).role;
-        return typeof role === "string" && role.trim() ? role.trim().slice(0, 120) : null;
+        const c = (JSON.parse(n.payload) as { count?: unknown }).count;
+        return a + (typeof c === "number" && Number.isInteger(c) && c > 0 ? Math.min(c, 50) : 1);
       } catch {
-        return null;
+        return a + 1;
       }
-    });
+    }, 0);
     const ok = await send(asRecipient(list[0].user), "roles_found", base, (s, l) => ({
       subject: s.rolesSubject,
       preheader: s.rolesPreheader,
-      heading: fill(s.rolesHeading, { count: list.length }),
+      heading: fill(s.rolesHeading, { count: roleCount }),
       paragraphs: [s.rolesIntro],
       items: titles.filter((t): t is string => !!t).map((title) => ({ title })),
       cta: { label: s.rolesCta, url: `${base}/${l}/talents/app/candidatures` },

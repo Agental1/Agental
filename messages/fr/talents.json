@@ -1070,7 +1070,17 @@
         "completed": "Résultats prêts",
         "failed": "La recherche a échoué et ne compte pas dans tes recherches.",
         "canceled": "Cette recherche a été annulée et ne compte pas dans tes recherches.",
-        "started": "Lancée le {date}."
+        "started": "Lancée le {date}.",
+        "reasons": {
+          "costCeiling": "Elle a atteint le coût maximum prévu pour une recherche, nous l'avons donc arrêtée.",
+          "timedOut": "Elle a pris trop de temps, nous l'avons donc arrêtée.",
+          "providerError": "Un service que nous utilisons n'a pas répondu. Réessayez plus tard.",
+          "noResults": "Nous n'avons pas pu lire les sites de casting cette fois.",
+          "ineligible": "Votre compte ne pouvait pas lancer de recherche à ce moment.",
+          "noProfile": "Votre profil n'était pas prêt.",
+          "canceled": "Elle a été annulée avant de commencer.",
+          "unknown": "Un problème est survenu de notre côté."
+        }
       },
       "found": {
         "title": "Rôles trouvés pour toi",
@@ -1156,7 +1166,11 @@
         "unpaid": "Non rémunéré",
         "paid": "Rémunéré, montant non précisé",
         "moreDetails": "Voir plus de détails",
-        "lessDetails": "Masquer les détails"
+        "lessDetails": "Masquer les détails",
+        "deadline": "Candidater avant",
+        "score": "Correspondance : {score} %",
+        "whyItFits": "Pourquoi ce rôle vous correspond",
+        "briefing": "Votre briefing"
       },
       "states": {
         "label": "Tes recherches"
