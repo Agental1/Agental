@@ -12,3 +12,12 @@ postgres://u:p@aws-0.pooler.example.com:5432/postgres
 postgres://u:p@localhost.example.com/db
 postgres://user:s3cret-pass@db.example.com:5432/postgres
 https://u:p@acme.app.n8n.cloud/webhook
+postgres://postgres:postgres@localhost:51234
+postgres://u:p@127.0.0.1:5432
+postgres://u:p@db.example.com:6543
+postgres://u:p@aws-0.pooler.example.com:5432
+postgres://u:p@localhost.example.com
+postgres://u:p@localhost.example.com/db
+postgres://user:s3cret-pass@db.example.com:5432
+https://u:p@acme.app.n8n.cloud
+https://u:p@acme.app.n8n.cloud/webhook"
