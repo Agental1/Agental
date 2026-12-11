@@ -105,6 +105,7 @@ export default async function CandidaturesPage({
           endsOn: true,
           paid: true,
           rateCents: true,
+          payText: true,
           unionStatus: true,
           submission: true,
         },
@@ -137,9 +138,11 @@ export default async function CandidaturesPage({
         ? t("space.candidatures.decide.unpaid")
         : b.rateCents
           ? [usd(b.rateCents), b.unionStatus].filter(Boolean).join(" · ")
-          : b.paid
-            ? t("space.candidatures.decide.paid")
-            : null;
+          : b.payText
+            ? b.payText
+            : b.paid
+              ? t("space.candidatures.decide.paid")
+              : null;
     const source = b.sourceRef && hostOf(b.sourceRef) ? b.sourceRef : null;
     return {
       id: d.id,

@@ -23,3 +23,19 @@ describe("RankedRole (round 13): one long field never drops a role", () => {
     expect(RankedRole.safeParse({ ...base, sourceUrl: "https://evil.example/job/1" }).success).toBe(false);
   });
 });
+
+import { castingProfile } from "@/lib/n8n/casting";
+import type { ProfileFacts } from "@/domain/workflow/profile";
+
+describe("castingProfile country (round 13)", () => {
+  const facts = (over: Partial<ProfileFacts>) =>
+    ({ profileId: "p1", isAdult: true, city: "Austin", mobilityCountries: [], specialties: [], languages: [], preferences: { projectTypes: [] }, ...over }) as unknown as ProfileFacts;
+  it("uses the home country when no work country is listed", () => {
+    expect(castingProfile(facts({ homeCountry: "US" })).country).toBe("US");
+    expect(castingProfile(facts({ homeCountry: null })).country).toBeNull();
+  });
+  it("keeps US when it is among the work countries", () => {
+    expect(castingProfile(facts({ mobilityCountries: ["FR", "US"], homeCountry: "FR" })).country).toBe("US");
+    expect(castingProfile(facts({ mobilityCountries: ["FR"], homeCountry: "FR" })).country).toBe("FR");
+  });
+});

@@ -921,6 +921,8 @@ model Brief {
   deadline     DateTime?
   /// Round 13: the deadline as the workflow wrote it ("2027-01-05", "Rolling").
   deadlineText String?
+  /// Round 13: pay as the listing words it ("$600 flat plus usage"), when no single rate is given.
+  payText      String?
   requirements String    @default("{}") // JSON, validated by src/domain/workflow/brief.ts
   // What the role asks applicants to send: {"questions":[...],"videos":[...]}
   // (src/domain/application-response.ts). "{}" when it asks for nothing.

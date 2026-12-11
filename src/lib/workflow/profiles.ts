@@ -45,6 +45,7 @@ export async function loadProfileFacts(
       physical: true,
       preferences: true,
       mobilityCountries: true,
+      countryCode: true,
       minRateCents: true,
       stageName: true,
       bio: true,
