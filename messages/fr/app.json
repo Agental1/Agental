@@ -1184,7 +1184,15 @@
         "Votre agent IA dans Messages répond à vos questions, et l’équipe Agental est là aussi."
       ],
       "welcomeCta": "Ouvrir votre tableau de bord",
-      "welcomeWhy": "Vous recevez cet e-mail une seule fois, après la confirmation de votre adresse. Les conseils et nouveautés restent désactivés sauf si vous les activez."
+      "welcomeWhy": "Vous recevez cet e-mail une seule fois, après la confirmation de votre adresse. Les conseils et nouveautés restent désactivés sauf si vous les activez.",
+      "limelightLink": "Votre page Limelight"
+    },
+    "limelightAgent": {
+      "subject": "Demande Limelight",
+      "intro": "Votre demande Limelight est bien arrivée (référence {reference}). Nous vous répondrons ici, dans Messages, et par e-mail.",
+      "need": "Ce que vous avez demandé : {need}",
+      "call": "Vous avez demandé à être rappelé.",
+      "portfolio": "Le portfolio que vous avez partagé : {url}"
     }
   },
   "unsubscribe": {

@@ -1184,7 +1184,15 @@
         "Your AI agent in Messages answers your questions, and the Agental team is there too."
       ],
       "welcomeCta": "Open your dashboard",
-      "welcomeWhy": "You get this email once, after confirming your address. Tips and news stay off unless you turn them on."
+      "welcomeWhy": "You get this email once, after confirming your address. Tips and news stay off unless you turn them on.",
+      "limelightLink": "Your Limelight page"
+    },
+    "limelightAgent": {
+      "subject": "Limelight request",
+      "intro": "Your Limelight request arrived (reference {reference}). We will follow up here in Messages and by email.",
+      "need": "What you asked for: {need}",
+      "call": "You asked for a call back.",
+      "portfolio": "The portfolio you shared: {url}"
     }
   },
   "unsubscribe": {

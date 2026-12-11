@@ -1184,7 +1184,15 @@
         "'메시지'의 AI 에이전트가 질문에 답하고, Agental 팀도 함께 있어요."
       ],
       "welcomeCta": "대시보드 열기",
-      "welcomeWhy": "주소를 확인한 뒤 이 이메일을 한 번만 받아요. 팁과 소식은 직접 켜지 않는 한 꺼져 있어요."
+      "welcomeWhy": "주소를 확인한 뒤 이 이메일을 한 번만 받아요. 팁과 소식은 직접 켜지 않는 한 꺼져 있어요.",
+      "limelightLink": "내 Limelight 페이지"
+    },
+    "limelightAgent": {
+      "subject": "Limelight 요청",
+      "intro": "Limelight 요청이 접수되었습니다(참조 번호 {reference}). 메시지와 이메일로 안내해 드리겠습니다.",
+      "need": "요청하신 내용: {need}",
+      "call": "전화 연락을 요청하셨습니다.",
+      "portfolio": "공유해 주신 포트폴리오: {url}"
     }
   },
   "unsubscribe": {
